@@ -2,6 +2,12 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.12.1-alpha] — 2026-12-08
+
+### 修复
+
+- **`wfgen` oracle 收尾补齐告警生命周期 `resolved`**：`wfgen gen` 计算期望告警时复用真实引擎，但 EOS 收尾此前只做 `close_all`，遗漏了运行时的 `drain_resolved_episodes`——导致启用 `resolve` 的规则在“只在收尾时才恢复”的场景下，期望侧少一条 resolved，与 `wfusion batch` 对拍会误报差异。现补上 drain，与运行时 flush 语义一致。
+
 ## [0.12.0-alpha] — 2026-12-07
 
 ### 新增

@@ -18,6 +18,7 @@ fn hop_oracle_closes_every_covered_window() {
         slide: Duration::from_secs(2),
     };
     plan.match_plan.close_steps = vec![StepPlan {
+        combine: Default::default(),
         branches: vec![BranchPlan {
             label: Some("n".to_string()),
             source: "fail".to_string(),
@@ -281,6 +282,7 @@ fn multi_alias_same_window_both_receive_events() {
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("step_a".to_string()),
                         source: "a".to_string(),
@@ -295,6 +297,7 @@ fn multi_alias_same_window_both_receive_events() {
                     }],
                 },
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("step_b".to_string()),
                         source: "b".to_string(),
@@ -677,6 +680,7 @@ fn eos_does_not_emit_resolved_for_open_episode() {
         after: Duration::from_secs(30),
         hysteresis_percent: None,
         steps: vec![StepPlan {
+            combine: Default::default(),
             branches: vec![BranchPlan {
                 label: None,
                 source: "fail".to_string(),

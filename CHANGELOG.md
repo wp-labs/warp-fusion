@@ -2,6 +2,21 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.13.2-alpha] — 2026-12-08
+
+### 维护
+
+- **引擎升级 wp-reactor 2.10.2 → 2.11.1**（发布火车）：
+  - **#140 B6/B7：`on event` 同一步支持多谓词 `&&`（区间/AND 触发）**。`wfl` 现在能编译区间型规则：
+    ```wfl
+    on event { e.cpu | avg >= 80 && e.cpu | avg < 90; }
+    resolve after 5m { e.cpu | avg < 80 || e.cpu | avg >= 90; }   // 补（&& → ||）
+    // 或 resolve after 5m hysteresis 10%（机械展开为 avg < 72 || avg >= 99）
+    ```
+    多谓词 `hysteresis` 逐分支翻转阈值并取补；显式 `resolve` 可按位置镜像 `&&`/`||` 补步。
+  - **2.10.3：close 形态（`and close`）的 firing 行也带 episode 身份**，与后终 `resolved` 共用同一个 `__wfu_episode_id`。
+- **`wfgen` oracle 适配**：`StepPlan` 新增 `combine` 字段，测试用例字面量补 `combine: Default::default()`（行为不变）。
+
 ## [0.13.1-alpha] — 2026-12-08
 
 ### 修复（`recover` 三轮回看）

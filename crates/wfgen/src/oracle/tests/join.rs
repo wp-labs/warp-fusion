@@ -67,6 +67,7 @@ fn make_join_key_rule_plan() -> RulePlan {
             }),
             window_spec: WindowSpec::Sliding(Duration::from_secs(600)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("hits".to_string()),
                     source: "b".to_string(),
@@ -285,6 +286,7 @@ fn oracle_fixed_close_fires_once_per_bucket_boundary() {
     let mut plan = make_join_key_rule_plan();
     plan.match_plan.window_spec = WindowSpec::Fixed(Duration::from_secs(600));
     plan.match_plan.close_steps = vec![StepPlan {
+        combine: Default::default(),
         branches: vec![BranchPlan {
             label: Some("close_avg".to_string()),
             source: "b".to_string(),

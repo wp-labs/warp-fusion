@@ -54,6 +54,7 @@ fn conv_top_filters_non_qualifying() {
             key_join: None,
             window_spec: WindowSpec::Fixed(Duration::from_secs(3600)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("c".to_string()),
                     source: "c".to_string(),
@@ -68,6 +69,7 @@ fn conv_top_filters_non_qualifying() {
                 }],
             }],
             close_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("scan".to_string()),
                     source: "c".to_string(),

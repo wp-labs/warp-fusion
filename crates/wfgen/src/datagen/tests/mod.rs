@@ -78,6 +78,7 @@ fn make_brute_force_plan() -> RulePlan {
             key_join: None,
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("fail_count".to_string()),
                     source: "fail".to_string(),
@@ -148,6 +149,7 @@ fn make_auth_fail_plan() -> RulePlan {
             key_join: None,
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("fail_count".to_string()),
                     source: "auth_fail".to_string(),
@@ -216,6 +218,7 @@ fn make_bool_chain_plan() -> RulePlan {
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("step1".to_string()),
                         source: "evt".to_string(),
@@ -234,6 +237,7 @@ fn make_bool_chain_plan() -> RulePlan {
                     }],
                 },
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("step2".to_string()),
                         source: "evt".to_string(),
@@ -304,6 +308,7 @@ fn make_distinct_close_plan() -> RulePlan {
             key_join: None,
             window_spec: WindowSpec::Fixed(Duration::from_secs(300)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("seen".to_string()),
                     source: "evt".to_string(),
@@ -318,6 +323,7 @@ fn make_distinct_close_plan() -> RulePlan {
                 }],
             }],
             close_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("ports".to_string()),
                     source: "evt".to_string(),
@@ -398,6 +404,7 @@ fn make_chain_attack_plan() -> RulePlan {
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("scan_count".to_string()),
                         source: "scan".to_string(),
@@ -412,6 +419,7 @@ fn make_chain_attack_plan() -> RulePlan {
                     }],
                 },
                 StepPlan {
+                    combine: Default::default(),
                     branches: vec![BranchPlan {
                         label: Some("login_count".to_string()),
                         source: "login".to_string(),

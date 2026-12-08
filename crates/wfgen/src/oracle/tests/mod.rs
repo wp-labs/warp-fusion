@@ -28,6 +28,7 @@ fn make_simple_rule_plan() -> RulePlan {
             key_join: None,
             window_spec: WindowSpec::Sliding(Duration::from_secs(300)),
             event_steps: vec![StepPlan {
+                combine: Default::default(),
                 branches: vec![BranchPlan {
                     label: Some("fail_count".to_string()),
                     source: "fail".to_string(),
@@ -91,6 +92,7 @@ fn make_and_close_rule_plan() -> RulePlan {
     let mut plan = make_simple_rule_plan();
     plan.name = "close_rule".to_string();
     plan.match_plan.close_steps = vec![StepPlan {
+        combine: Default::default(),
         branches: vec![BranchPlan {
             label: Some("close_count".to_string()),
             source: "fail".to_string(),

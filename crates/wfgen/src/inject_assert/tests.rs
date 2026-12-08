@@ -22,6 +22,7 @@ fn entity(
             count: 3,
             threshold: 3,
         }],
+        expect_resolved: false,
     }
 }
 
@@ -32,6 +33,7 @@ fn alert(rule: &str, entity_id: &str, origin: &str) -> OracleAlert {
         entity_type: "ip".to_string(),
         entity_id: entity_id.to_string(),
         origin: origin.to_string(),
+        status: String::new(),
         emit_time: "2024-01-01T00:00:00+00:00".to_string(),
         fields: Vec::new(),
         intermediate: false,
@@ -176,4 +178,27 @@ fn failures_are_capped_with_total() {
     assert!(detail.contains("INJ1: 50 hit"), "获取到: {detail}");
     assert_eq!(detail.matches("不会触发规则").count(), MAX_EXAMPLES);
     assert!(detail.contains("…同码合计 50 个实体"), "获取到: {detail}");
+}
+
+// ---------------------------------------------------------------------------
+// INJ3：`recover { ... }` 的 hit 实体必须产出 resolved（B8）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn inj3_flags_recover_entity_without_resolved() {
+    let mut e = entity("r", InjectCaseMode::Hit, 1, serde_json::json!("10.0.0.1"));
+    e.expect_resolved = true;
+    let firing = alert("r", "10.0.0.1", "event"); // status 空 = 非 resolved
+    let err = assert_inject_modes(&[e], &[firing]).unwrap_err();
+    assert!(detail_of(&err).contains("INJ3"), "{}", detail_of(&err));
+}
+
+#[test]
+fn inj3_passes_when_resolved_present() {
+    let mut e = entity("r", InjectCaseMode::Hit, 1, serde_json::json!("10.0.0.1"));
+    e.expect_resolved = true;
+    let firing = alert("r", "10.0.0.1", "event");
+    let mut resolved = alert("r", "10.0.0.1", "close:timeout");
+    resolved.status = "resolved".to_string();
+    assert_eq!(assert_inject_modes(&[e], &[firing, resolved]).unwrap(), 1);
 }

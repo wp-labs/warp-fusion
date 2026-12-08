@@ -5,6 +5,7 @@ mod assert;
 mod correctness;
 mod each;
 mod entity_fields;
+mod episode;
 mod join;
 mod records;
 mod spread;

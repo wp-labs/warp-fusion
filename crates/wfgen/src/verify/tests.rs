@@ -4,6 +4,7 @@ use crate::verify::{ActualAlert, EmptyPolicy, verify};
 #[test]
 fn exact_match_passes() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -34,6 +35,7 @@ fn exact_match_passes() {
 #[test]
 fn missing_alert_fails() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -72,6 +74,7 @@ fn unexpected_alert_fails() {
 #[test]
 fn score_mismatch_fails() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -99,6 +102,7 @@ fn score_mismatch_fails() {
 #[test]
 fn score_within_tolerance_passes() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -153,6 +157,7 @@ fn empty_both_passes_with_allow_empty() {
 #[test]
 fn empty_because_all_expected_are_intermediate_is_not_a_pass() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "q4a".to_string(),
         score: 20.0,
         entity_type: "digit".to_string(),
@@ -195,6 +200,7 @@ fn actual_only_is_a_real_failure_not_empty() {
 #[test]
 fn missing_alert_has_details() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -230,6 +236,7 @@ fn unexpected_alert_has_details() {
 #[test]
 fn score_mismatch_has_details() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -258,6 +265,7 @@ fn score_mismatch_has_details() {
 #[test]
 fn test_markdown_report_format() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "brute_force".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -312,6 +320,7 @@ fn test_markdown_pass_report() {
 #[test]
 fn time_mismatch_beyond_tolerance_fails() {
     let expected = vec![OracleAlert {
+        status: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -355,6 +364,7 @@ fn hot_group_matching_stays_fast_and_correct() {
     const N: usize = 3_000;
     let expected: Vec<OracleAlert> = (0..N)
         .map(|i| OracleAlert {
+            status: Default::default(),
             rule_name: "hot".to_string(),
             score: 1.0,
             entity_type: "digit".to_string(),

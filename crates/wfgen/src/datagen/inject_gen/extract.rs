@@ -222,6 +222,7 @@ pub(super) fn extract_rule_structure(
         window_dur,
         steps,
         entity_id_field,
+        resolve_after: rule_plan.match_plan.resolve.as_ref().map(|r| r.after),
         join_left_fields,
         joins,
     })

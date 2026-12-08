@@ -1,4 +1,5 @@
 mod dispatch;
+mod episode;
 mod extract;
 mod helpers;
 mod hit;

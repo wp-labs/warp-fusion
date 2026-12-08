@@ -159,6 +159,8 @@ pub struct InjectEntityKey {
     pub value: serde_json::Value,
     /// 该实体在各 bind 上注入了几条、对应阈值多少（INJ1 的原因诊断）。
     pub steps: Vec<InjectStepCount>,
+    /// 该实体声明了 `recover { ... }`：期望它产生一条 `resolved`（INJ3，B8）。
+    pub expect_resolved: bool,
 }
 
 /// 一个注入实体在某个 bind 上的条数 / 阈值。
@@ -251,6 +253,7 @@ impl InjectEntities {
             field,
             value,
             steps,
+            expect_resolved: case.recover.is_some(),
         });
     }
 }
@@ -290,6 +293,9 @@ pub(super) struct RuleStructure {
     pub(super) window_dur: Duration,
     pub(super) steps: Vec<StepInfo>,
     pub(super) entity_id_field: Option<String>,
+    /// 规则声明的 `resolve after`（无 `resolve` 则为 `None`）——注入 "命中 → 静默 →
+    /// 恢复" 时据此计算需要多少个回落窗口（B8）。
+    pub(super) resolve_after: Option<Duration>,
     /// 规则的 join 子句里**驱动侧**的连接键字段（`on <left> == <right>` 的 left）。
     /// 与右行的连接键必须取同一个值——生成器把它们镜像成实体标识值写入驱动事件
     /// （见 [`RuleStructure::mirror_join_keys`]）。

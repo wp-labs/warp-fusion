@@ -45,6 +45,7 @@ pub fn assert_inject_modes(
 
     let mut missing: Vec<&InjectEntityKey> = Vec::new();
     let mut spurious: Vec<(&InjectEntityKey, &OracleAlert)> = Vec::new();
+    let mut unresolved: Vec<&InjectEntityKey> = Vec::new();
 
     for entity in entities {
         let entity_id = entity_id_of_value(&entity.value);
@@ -59,15 +60,24 @@ pub fn assert_inject_modes(
             }
             _ => {}
         }
+
+        // INJ3（B8）：声明了 `recover { ... }` 的 hit 实体必须产生一条 `resolved`。
+        if entity.expect_resolved {
+            let has_resolved =
+                hits.is_some_and(|alerts| alerts.iter().any(|alert| alert.status == "resolved"));
+            if !has_resolved {
+                unresolved.push(entity);
+            }
+        }
     }
 
-    if missing.is_empty() && spurious.is_empty() {
+    if missing.is_empty() && spurious.is_empty() && unresolved.is_empty() {
         return Ok(entities.len());
     }
 
     error::fail(
         WfgenReason::Generation,
-        render_failures(&missing, &spurious),
+        render_failures(&missing, &spurious, &unresolved),
     )
 }
 
@@ -75,6 +85,7 @@ pub fn assert_inject_modes(
 fn render_failures(
     missing: &[&InjectEntityKey],
     spurious: &[(&InjectEntityKey, &OracleAlert)],
+    unresolved: &[&InjectEntityKey],
 ) -> String {
     let mut detail = String::from("injection mode assertion failed (§4.2):\n");
 
@@ -114,6 +125,23 @@ fn render_failures(
             ));
         }
         append_more(&mut detail, spurious.len());
+    }
+
+    if !unresolved.is_empty() {
+        detail.push_str(&format!(
+            "INJ3: {} 个声明了 recover 的 hit 实体未产出 resolved（静默窗口未触发回落）\n",
+            unresolved.len()
+        ));
+        for entity in unresolved.iter().take(MAX_EXAMPLES) {
+            detail.push_str(&format!(
+                "  hit 用例第 {} 个实体（{}={}）规则 {} 没有恢复：请确认 `recover {{ use(...) }}` 的值低于触发阈值，且场景 duration 足够长\n",
+                entity.index,
+                entity.field,
+                entity_id_of_value(&entity.value),
+                entity.rule,
+            ));
+        }
+        append_more(&mut detail, unresolved.len());
     }
 
     detail

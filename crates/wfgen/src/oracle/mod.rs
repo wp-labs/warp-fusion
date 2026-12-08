@@ -9,6 +9,10 @@ pub struct OracleAlert {
     pub entity_type: String,
     pub entity_id: String,
     pub origin: String,
+    /// `__wfu_status`（`firing` / `resolved`）；未启用 `resolve` 的规则恒为 `firing`。
+    /// 空串 = 未知（旧数据），不参与序列化（避免改变既有 expected 文件形状）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub status: String,
     /// ISO 8601 — logical time (triggering event's timestamp).
     pub emit_time: String,
     /// Evaluated `yield (...)` field values (name → formatted string), in
@@ -820,6 +824,7 @@ impl StatsOracleEngine {
             };
             for _ in 0..n_records {
                 alerts.push(OracleAlert {
+                    status: Default::default(),
                     rule_name: self.name.clone(),
                     score: self.score,
                     entity_type: self.entity_type.clone(),
@@ -921,6 +926,7 @@ fn push_alert(alert_record: wf_engine::alert::OutputRecord, alerts: &mut Vec<Ora
         entity_type: alert_record.entity_type.to_string(),
         entity_id: alert_record.entity_id,
         origin: alert_record.origin.as_str().to_string(),
+        status: alert_record.lifecycle.status.as_str().to_string(),
         emit_time: alert_record.fired_at.clone(),
         fields: yield_fields(&alert_record.yield_fields),
         intermediate: false,
@@ -951,6 +957,7 @@ fn record_output(
         entity_type: record.entity_type.to_string(),
         entity_id: record.entity_id,
         origin: record.origin.as_str().to_string(),
+        status: record.lifecycle.status.as_str().to_string(),
         emit_time: record.fired_at.clone(),
         fields: yield_fields(&record.yield_fields),
         intermediate: is_inter,
@@ -1098,6 +1105,7 @@ fn collect_close_alerts(
                 entity_type: alert_record.entity_type.to_string(),
                 entity_id: alert_record.entity_id,
                 origin: alert_record.origin.as_str().to_string(),
+                status: alert_record.lifecycle.status.as_str().to_string(),
                 emit_time: alert_record.fired_at.clone(),
                 fields: yield_fields(&alert_record.yield_fields),
                 intermediate: false,

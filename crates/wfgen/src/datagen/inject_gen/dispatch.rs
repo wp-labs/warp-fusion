@@ -6,6 +6,7 @@ use rand::rngs::StdRng;
 use wf_lang::WindowSchema;
 use wf_lang::plan::RulePlan;
 
+use super::episode::generate_episode_clusters;
 use super::extract::extract_syntax_case_overrides;
 use super::hit::generate_hit_clusters;
 use super::near_miss::generate_near_miss_clusters;
@@ -115,6 +116,17 @@ fn generate_for_mode(
     entities: &mut InjectEntities,
 ) -> WfgenResult<Vec<GenEvent>> {
     match case.mode {
+        InjectCaseMode::Hit if case.recover.is_some() => generate_episode_clusters(
+            case,
+            rule_struct,
+            entity_base,
+            schemas,
+            start,
+            duration,
+            rng,
+            entities,
+            overrides,
+        ),
         InjectCaseMode::Hit => generate_hit_clusters(
             case,
             rule_struct,

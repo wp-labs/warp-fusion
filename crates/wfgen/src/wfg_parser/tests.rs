@@ -1,5 +1,6 @@
 use super::parse_wfg;
 use crate::wfg_ast::*;
+use std::time::Duration;
 
 /// 尾部残余的预览必须按字符截断：`.wfg` 尾部带中文残余时，字节 60 落在多字节字符
 /// 中间，`&rest[..60]` 会 panic（不再报“unexpected trailing content”）。
@@ -1012,4 +1013,55 @@ scenario replay_inline<seed=1> {
     let err = parse_wfg(input).unwrap_err().to_string();
     assert!(err.contains("VN20"), "unexpected parse error: {err}");
     assert!(err.contains("use from"), "错误信息应指明写法：{err}");
+}
+
+// ---------------------------------------------------------------------------
+// `recover { ... }`（B8：命中 → 静默 → 恢复）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_parse_recover_block_into_ast() {
+    let case = wfg_case(
+        r#"
+#[duration=1m]
+scenario rec<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<sip: 2> for cpu_rule LoginWindow {
+            use(cpu=95) x 3
+            recover for 10s {
+                use(cpu=50) x 1
+                use(cpu=40) x 1
+            }
+        }
+    }
+}
+"#,
+    );
+    let recover = case.recover.expect("recover block");
+    assert_eq!(recover.after, Some(Duration::from_secs(10)));
+    assert_eq!(recover.groups.len(), 2);
+    assert_eq!(recover.groups[0].count, 1);
+    assert_eq!(recover.groups[1].count, 1);
+}
+
+#[test]
+fn test_parse_recover_without_for_uses_rule_after() {
+    let case = wfg_case(
+        r#"
+#[duration=1m]
+scenario rec2<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<sip: 1> for cpu_rule LoginWindow {
+            use(cpu=95) x 3
+            recover { use(cpu=50) x 1 }
+        }
+    }
+}
+"#,
+    );
+    let recover = case.recover.expect("recover block");
+    assert_eq!(recover.after, None, "省略 for = 取规则 resolve after");
+    assert_eq!(recover.groups.len(), 1);
 }

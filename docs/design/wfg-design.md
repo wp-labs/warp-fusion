@@ -1043,3 +1043,77 @@ VN31 校验 `total_entity_ids + 2·pool ≤ 2^24`。少了这一步，背景噪�
 
 > P3 的「模板化：`template/param` 复用场景片段」尚未展开为需求记录——它与 R1（参数化）高度重叠，
 > 待 R1 定案后一并细化。
+
+## 12. episode 注入：命中 → 静默 → 恢复（`recover`，**已落地**）
+
+回归 **warp-fusion#140 B8**：告警规则一旦声明 `resolve after`，只有在命中之后**继续
+观察到非命中窗口**才会在到点时输出 `resolved`。旧的场景 DSL 只能造「命中」这一簇
+事件（每实体一簇、落在一个窗口），表达不了「命中后静默」，于是 `resolve` 只能靠
+手写 ndjson + `replay` 回归。
+
+### 12.1 语法
+
+在 `hit` 用例体内、命中事件组之后加一个 `recover [for <dur>] { … }` 块：
+
+```wfg
+#[duration=60s]
+scenario cpu_episode<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<src_ip: 10> for cpu_rule LoginWindow {
+            use(cpu=95) x 3                  // 命中窗口：阈值以上
+            recover for 10s {                // 回落窗口：阈值以下
+                use(cpu=50) x 1              // 每个回落窗口 1 条
+            }
+        }
+    }
+}
+```
+
+- `recover` **只能**出现在 `hit` 用例；目标规则必须声明 `resolve after`
+  （`for <dur>` 可覆盖规则里的 `after`，省略则取规则值）。
+- 块内是若干个 `use(...) x N` 组，`N` = **每个回落窗口**的条数（≥ 1）。
+- 退回触发面选择「不满足阈值」的值是用户的责任；选错（仍达阈值）会由生成期断言
+  **INJ3** 直接报错，而不是静默产出 0 条 `resolved`。
+
+### 12.2 时间布局（epoch 桶对齐）
+
+引擎的 `:fixed` 窗口按 **epoch 对齐**。episode 注入据此把一个实体的时间线排成：
+
+```text
+[ 命中桶 ] [ 回落 1 ] [ 回落 2 ] … [ 回落 q ] [ 尾窗 ]
+   ^ 命中簇压进该桶的 10%~90%（避开桶边界）    ^ 每个回落窗口中部放 N 条
+```
+
+- `q = ceil(resolve_after / window) + 1`：前 `ceil(...)` 个回落窗口满足「连续非命中」
+  的时长要求，`+1` 的尾窗负责推进水位、把最后一个需要收口的回落窗口关掉。
+- 命中簇整体落进**同一个** epoch 桶；回落事件每个窗口一条（或 N 条），各自落在
+  独立、连续的后续桶。多个实体共享同一段时间线（实体键不同，互不干扰）。
+- 场景 `duration` 必须容纳 `hit 桶 + q 个回落桶`，否则生成期报错并给出所需时长。
+
+### 12.3 断言与对拍
+
+- `recover` 用例的每个 hit 实体登记为 `expect_resolved`；生成期 **INJ3** 要求它在
+  oracle 里至少有一条 `status = resolved` 的告警（`OracleAlert.status` 取自
+  `__wfu_status`），否则报错（附「值没低于阈值 / duration 太短」的排查提示）。
+- oracle 复用**真实引擎**（`wfgen/src/oracle`），因此 `resolve` 的窗口收口/恢复判定
+  与线上完全同源；`wfgen verify` 的 expected 里自然带上 `resolved` 行，无需另建断言层。
+- `OracleAlert.status` 是新增的加性字段（空串不序列化），既有 expected 文件形状不变。
+
+### 12.4 边界
+
+- `recover` 暂不支持与 `join` 同用（静默窗口补 join 右行未实现，生成期报错）。
+- 目标规则必须是 `:fixed` 窗口（`resolve` 本身要求，见 `alert-lifecycle-design.md` R3），
+  生成期按第一个事件步的窗口铺回落事件。
+- 值来源沿用 `use(...)` / `use({...})` / `use from "file"`；回落与命中共用实体键覆盖。
+
+### 12.5 落地清单
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| AST | `wfg_ast.rs` | `RecoverBlock { groups, after }`；`InjectCase.recover` |
+| Parser | `wfg_parser/syntax/inject.rs` | `recover [for D] { use … x N }` |
+| 生成 | `datagen/inject_gen/episode.rs` | epoch 桶对齐的命中 + 回落事件；duration/join/recover 前置校验 |
+| 规则结构 | `datagen/inject_gen/{extract,structures}.rs` | `RuleStructure.resolve_after` |
+| 断言 | `inject_assert/mod.rs`、`structures.rs` | `InjectEntityKey.expect_resolved`；INJ3 |
+| oracle | `oracle/mod.rs` | `OracleAlert.status`（取自 `__wfu_status`） |

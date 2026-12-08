@@ -2,6 +2,29 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.13.0-alpha] — 2026-12-08
+
+### 新增
+
+- **`.wfg` 场景可以表达「命中 → 静默 → 恢复」（#140 B8）**：`hit` 用例体内新增 `recover [for <dur>] { use(...) x N }`，为**同一实体**在命中窗口之后按 epoch 桶对齐地追加若干**回落窗口**事件。规则声明 `resolve after` 时，引擎会据此到点输出 `resolved`：
+  ```wfg
+  inject {
+      hit<src_ip: 10> for cpu_rule LoginWindow {
+          use(cpu=95) x 3
+          recover for 10s { use(cpu=50) x 1 }
+      }
+  }
+  ```
+  - 回落窗口数 = `ceil(resolve_after / window) + 1`（多出的一个推进水位、收口最后一个窗口）；命中簇压进同一个 epoch 桶，回落事件各占一个连续的后续桶。
+  - 场景 `duration` 不够容纳整个 episode 时生成期直接报错（给出所需时长）。
+- **生成期断言 INJ3**：`recover` 用例的每个 hit 实体必须在 oracle 里产出一条 `status = resolved`；没有则报错（附「值没低于阈值 / duration 太短」的排查提示）。
+- **`OracleAlert.status`**：oracle 告警新增 `__wfu_status`（`firing` / `resolved`）字段（空串不序列化，既有 expected 形状不变）；`wfgen verify` 的 expected 因此自然带上 `resolved` 行。
+
+### 边界
+
+- `recover` 只能用于 `hit` 用例，目标规则必须声明 `resolve after`；暂不支持与 `join` 同用。
+- 设计说明见 `docs/design/wfg-design.md` §12。
+
 ## [0.12.6-alpha] — 2026-12-08
 
 ### 修复

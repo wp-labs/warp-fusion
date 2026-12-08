@@ -130,10 +130,30 @@ fn parse_explicit_injection_case(
     let mut withouts = Vec::new();
     let mut joins = Vec::new();
     let mut spread = None;
+    let mut recover = None;
     loop {
         ws_skip(input)?;
         if opt(literal("}")).parse_next(input)?.is_some() {
             break;
+        }
+        // `recover [for DUR] { use(...) x N ... }`：命中后的静默/回落阶段（B8）。
+        if opt(wf_lang::parse_utils::kw("recover"))
+            .parse_next(input)?
+            .is_some()
+        {
+            if recover.is_some() {
+                return Err(winnow::error::ErrMode::Cut(
+                    winnow::error::ContextError::new().add_context(
+                        input,
+                        &input.checkpoint(),
+                        StrContext::Expected(StrContextValue::Description(
+                            "only one `recover` block is allowed per injection case",
+                        )),
+                    ),
+                ));
+            }
+            recover = Some(parse_recover_block(input)?);
+            continue;
         }
         if opt(wf_lang::parse_utils::kw("spread"))
             .parse_next(input)?
@@ -271,7 +291,47 @@ fn parse_explicit_injection_case(
         joins,
         withouts,
         spread,
+        recover,
     })
+}
+
+/// `recover [for DUR] { use(...) x N ... }`
+fn parse_recover_block(input: &mut &str) -> ModalResult<RecoverBlock> {
+    ws_skip(input)?;
+    let mut after = None;
+    if opt(wf_lang::parse_utils::kw("for"))
+        .parse_next(input)?
+        .is_some()
+    {
+        ws_skip(input)?;
+        after = Some(cut_err(wf_lang::parse_utils::duration_value).parse_next(input)?);
+        ws_skip(input)?;
+    }
+    cut_err(literal("{"))
+        .context(StrContext::Expected(StrContextValue::Description(
+            "opening `{` of recover block",
+        )))
+        .parse_next(input)?;
+    let mut groups = Vec::new();
+    loop {
+        ws_skip(input)?;
+        if opt(literal("}")).parse_next(input)?.is_some() {
+            break;
+        }
+        groups.push(parse_use_group(input)?);
+    }
+    if groups.is_empty() {
+        return Err(winnow::error::ErrMode::Cut(
+            winnow::error::ContextError::new().add_context(
+                input,
+                &input.checkpoint(),
+                StrContext::Expected(StrContextValue::Description(
+                    "at least one `use(...) x N` group inside `recover { ... }`",
+                )),
+            ),
+        ));
+    }
+    Ok(RecoverBlock { groups, after })
 }
 
 /// 一个事件组：`use(...) / use({...}) / use from "file"` + `x N`。

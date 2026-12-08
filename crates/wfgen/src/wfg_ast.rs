@@ -225,6 +225,25 @@ pub struct InjectCase {
     pub withouts: Vec<WithoutStep>,
     /// 时间铺开窗口；`None` = 均匀铺满场景 duration。
     pub spread: Option<Duration>,
+    /// `recover { use(...) x N }`——命中之后为同一实体追加的**回落（静默）**事件，
+    /// 用于驱动 `resolve after` 到点恢复（B8：命中 → 静默 → 恢复）。
+    ///
+    /// 只能出现在 `hit` 用例；目标规则必须声明 `resolve`。
+    pub recover: Option<RecoverBlock>,
+}
+
+/// `recover [for DUR] { use(...) x N ... }` —— 静默/回落阶段（设计 §4.8）。
+///
+/// 每个组按**回落窗口**（规则的 `:fixed` 窗口，按 epoch 对齐）铺开：组里的
+/// `x N` 是每个回落窗口的条数。值必须选成**不满足触发阈值**（由用户负责），
+/// 引擎才会把该窗口判为非命中并推进 `resolve after` 计时。
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct RecoverBlock {
+    /// 每个回落窗口注入的事件组。
+    pub groups: Vec<UseGroup>,
+    /// 覆盖规则的 `resolve after`；`None` = 取规则计划里的值。
+    pub after: Option<Duration>,
 }
 
 /// `join <target_window> as <right_key_field> { use … x N }`（设计 §9）。

@@ -2,6 +2,19 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.12.0-alpha] — 2026-12-07
+
+### 新增
+
+- **WFL 新增 `resolve`：告警恢复（生命周期）**。`match` 块内可写 `resolve after <dur> { ... }` 或 `resolve after <dur> hysteresis <pct>%`：指标回落到恢复门槛并**持续满足 `after`** 后，引擎在同一条告警身份上输出一条恢复记录，供告警结束/指标回落时再推一条通知，无需额外配置反向规则，也不会绕开现有降噪与限速。恢复记录携带 `__wfu_status="resolved"`、`__wfu_episode_id`（16 hex）、`__wfu_episode_start_time`、`__wfu_episode_end_time`；普通告警记录保持原有字段集，`yield` 中可用 `@__wfu_status` / `@__wfu_episode_*`。当前仅支持 `:fixed` 窗口的单 stage `match` 规则，且与 `on event<accu>`、`conv`、管道 stage 互斥。
+- **新指标 `alert.resolved_total` / `alert.episodes_dropped_total`**：恢复事件发射数，以及因容量上限被拒收的告警生命周期实例数（分片规则按规矩求和）。
+
+### 维护
+
+- **引擎升级 wp-reactor 2.7.0 → 2.8.0**：带入上述告警生命周期能力与指标；未写 `resolve` 的规则输出与 2.7.0 逐字节一致。告警生命周期实例上限同步改为合规跨分片总量（此前每分片各占一份）。
+
+> 本次仅引擎侧产出恢复事件；恢复通知的消费、路由与幂等将由消息中心侧接入。
+
 ## [0.11.1-alpha] — 2026-11-15
 
 ### 维护

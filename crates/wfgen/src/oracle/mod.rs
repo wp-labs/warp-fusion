@@ -603,18 +603,10 @@ where
                 engine.lookup.as_ref().map(|l| l as &dyn WindowLookup),
                 &mut alerts,
             );
-            // 告警生命周期收尾：与运行时 flush 一致——`close_all` 之后再对 open
-            // episode 逐个输出 resolved（`rule_task_scan` 的 flush 路径）。
-            // 否则「只在收尾时才恢复」的 episode（窗口未完整收口 / 只靠停机收尾）
-            // 会在 oracle 侧少记录，与引擎形成系统性差异。
-            let drained = engine.sm.drain_resolved_episodes();
-            collect_close_alerts(
-                &engine.executor,
-                drained,
-                engine.has_joins,
-                engine.lookup.as_ref().map(|l| l as &dyn WindowLookup),
-                &mut alerts,
-            );
+            // 告警生命周期收尾：与运行时 flush 一致——**不发 resolved**。
+            // EOS/停机语义是「输入到头了」，不是「指标回落了」；合成 resolved 会把
+            // 关闭报成恢复（issue #140 B10）。只丢弃 open episode（含共享账本释放）。
+            engine.sm.discard_open_episodes();
             // P3：deferred join —— EOS 关闭触发全部剩余挂起实例（引擎 flush 语义）。
             if let Some(deferred) = &mut engine.deferred {
                 let (due, join_idx) = (deferred.pop_due(i64::MAX), deferred.join_idx);

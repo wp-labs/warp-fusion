@@ -665,10 +665,11 @@ fn large_digit_entity_id_is_not_quantized() {
 }
 
 #[test]
-fn eos_drains_open_episode_as_resolved() {
-    // 告警生命周期：bucket0 命中后不再有事件。收尾 `close_all` 只建立 episode
-    // （fired → 不判恢复），resolved 必须由 `drain_resolved_episodes` 输出——
-    // 与运行时 flush（`rule_task_scan`）对齐。缺 drain 时这里只会得到 1 条。
+fn eos_does_not_emit_resolved_for_open_episode() {
+    // 告警生命周期（#140 B10）：bucket0 命中后不再有事件，EOS 收尾 `close_all(Flush)`
+    // 只收口尾部告警实例，**不推进 episode 状态**，也不得合成 resolved——
+    // “输入到头了”不等于“指标回落了”（宁可少报，也别错报）。与运行时 flush
+    // （`rule_task_scan`）保持一致：EOS 后只剩 1 条 firing。
     let mut plan = make_simple_rule_plan();
     plan.match_plan.window_spec = WindowSpec::Fixed(Duration::from_secs(30));
     plan.match_plan.event_steps[0].branches[0].agg.threshold = Expr::Number(1.0);
@@ -703,22 +704,10 @@ fn eos_drains_open_episode_as_resolved() {
     let result = run_oracle(&events, &[plan], &start, &duration, None).unwrap();
     assert_eq!(
         result.alerts.len(),
-        2,
-        "firing + drain-resolved: {:?}",
+        1,
+        "EOS 不得合成 resolved: {:?}",
         result.alerts.iter().map(|a| &a.origin).collect::<Vec<_>>()
     );
-    assert!(
-        result
-            .alerts
-            .iter()
-            .any(|a| a.origin == "event" && a.entity_id == "10.0.0.1"),
-        "missing firing alert"
-    );
-    assert!(
-        result
-            .alerts
-            .iter()
-            .any(|a| a.origin == "close:flush" && a.entity_id == "10.0.0.1"),
-        "missing drained resolved alert"
-    );
+    assert_eq!(result.alerts[0].origin, "event");
+    assert_eq!(result.alerts[0].entity_id, "10.0.0.1");
 }

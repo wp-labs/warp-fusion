@@ -1,6 +1,6 @@
 [package]
 name = "wfadm"
-version = "0.12.1" #@gxl:set(version)
+version = "0.12.2" #@gxl:set(version)
 edition.workspace = true
 license.workspace = true
 

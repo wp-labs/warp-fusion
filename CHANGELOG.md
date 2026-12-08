@@ -2,6 +2,18 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.12.2-alpha] — 2026-12-08
+
+### 修复
+
+- **停机 / EOS 收尾不再合成恢复（`resolved`）事件**：此前收尾路径会把仍在 firing 的告警逐条输出一条 resolved，结果是「关闭」被当成「恢复」——消费侧会收到假通知。现改为收尾只丢弃 open episode，不产生任何输出；正常工作流里的恢复（窗口完整到期、连续回落满 `after`）不受影响。恢复通知在无数据/停报场景下统一由消费侧看门狗兜底。
+- **`wfusion check` / 内联测试 DSL 同步**：`.wfl` 里的 `close_trigger` 收尾同样不再伪造 resolved——要断言恢复，请继续 `tick` 推进水位，让窗口自然收口。
+
+### 维护
+
+- **引擎升级 wp-reactor 2.8.0 → 2.8.1**：带入上述收尾语义修正（`CepStateMachine::drain_resolved_episodes` 移除，改为 `discard_open_episodes()`）。未写 `resolve` 的规则输出不变。
+- **`wfgen` oracle 与引擎对齐**：期望侧 EOS 不再补 resolved，避免与 `wfusion batch` 对拍时误报差异。
+
 ## [0.12.1-alpha] — 2026-12-08
 
 ### 修复

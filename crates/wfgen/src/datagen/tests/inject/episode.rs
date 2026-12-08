@@ -190,3 +190,140 @@ scenario bad_recover<seed=7> {
         "应报回落值与 bind filter 冲突，实际: {err}"
     );
 }
+
+const NO_RESOLVE_RULE: &str = r#"rule no_resolve {
+    events { fail : LoginWindow }
+    match<src_ip : 5s:fixed> {
+        on event { fail | count >= 3; }
+    } -> score(1)
+    entity(ip, fail.src_ip)
+    yield alerts()
+}"#;
+
+#[test]
+fn episode_rejects_for_shorter_than_rule_after() {
+    // 规则 resolve after 10s，场景写 `recover for 5s`：引擎不会在 5s 内恢复，
+    // 生成侧必须报错（否则会少生成回落窗口、INJ3 失败）。
+    let input = r#"
+#[duration=60s]
+scenario short_for<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<src_ip: 1> for episode_rule LoginWindow {
+            use(success=false) x 3
+            recover for 5s { use(success=false) x 1 }
+        }
+    }
+}
+"#;
+    let wfg = parse_wfg(input).unwrap();
+    let schemas = vec![make_login_schema(), alerts_schema()];
+    let plans = vec![compile_resolve_rule(&schemas)];
+    let err = match generate(&wfg, &schemas, &plans) {
+        Ok(_) => panic!("expected `for` shorter than rule error"),
+        Err(e) => e.detail().as_deref().unwrap_or_default().to_string(),
+    };
+    assert!(
+        err.contains("shorter than the rule"),
+        "应报 `for` 短于规则 resolve after，实际: {err}"
+    );
+}
+
+#[test]
+fn episode_rejects_rule_without_resolve() {
+    // 目标规则没有 `resolve after`：episode 永远无法恢复，生成期报错。
+    let input = r#"
+#[duration=60s]
+scenario no_res<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<src_ip: 1> for no_resolve LoginWindow {
+            use(success=false) x 3
+            recover { use(success=false) x 1 }
+        }
+    }
+}
+"#;
+    let wfg = parse_wfg(input).unwrap();
+    let schemas = vec![make_login_schema(), alerts_schema()];
+    let plans = vec![compile_rule(NO_RESOLVE_RULE, &schemas)];
+    let err = match generate(&wfg, &schemas, &plans) {
+        Ok(_) => panic!("expected missing-resolve error"),
+        Err(e) => e.detail().as_deref().unwrap_or_default().to_string(),
+    };
+    assert!(
+        err.contains("does not declare"),
+        "应报规则未声明 resolve after，实际: {err}"
+    );
+}
+
+#[test]
+fn episode_accepts_for_longer_than_rule_after() {
+    // `for 20s` ≥ 规则 10s：允许（多生成几个回落窗口无副作用），oracle 仍产 resolved。
+    let input = r#"
+#[duration=120s]
+scenario longer_for<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<src_ip: 1> for episode_rule LoginWindow {
+            use(success=false) x 3
+            recover for 20s { use(success=false) x 1 }
+        }
+    }
+}
+"#;
+    let wfg = parse_wfg(input).unwrap();
+    let schemas = vec![make_login_schema(), alerts_schema()];
+    let plans = vec![compile_resolve_rule(&schemas)];
+    let result = generate(&wfg, &schemas, &plans).unwrap();
+
+    let start: DateTime<Utc> = wfg.scenario.time_clause.start.parse().unwrap();
+    let duration = wfg.scenario.time_clause.duration;
+    let oracle = run_oracle(&result.events, &plans, &start, &duration, None).unwrap();
+    let eid = entity_id_of_value(&result.inject_entities[0].value);
+    assert!(
+        oracle
+            .alerts
+            .iter()
+            .any(|a| a.entity_id == eid && a.status == "resolved"),
+        "更长的 for 仍应产出 resolved"
+    );
+}
+
+const WALL_RESOLVE_RULE: &str = r#"rule wall_rule {
+    events { fail : LoginWindow }
+    match<src_ip : 5s:fixed> {
+        on event { fail | count >= 3; }
+        resolve after 10s { fail | count <= 1; } wall
+    } -> score(1)
+    entity(ip, fail.src_ip)
+    yield alerts()
+}"#;
+
+#[test]
+fn episode_rejects_wall_clock_resolve() {
+    // `resolve ... wall` 依赖处理墙钟、不可确定性重放，oracle 无法对拍 → 生成期拒绝。
+    let input = r#"
+#[duration=60s]
+scenario wall_ep<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        hit<src_ip: 1> for wall_rule LoginWindow {
+            use(success=false) x 3
+            recover { use(success=false) x 1 }
+        }
+    }
+}
+"#;
+    let wfg = parse_wfg(input).unwrap();
+    let schemas = vec![make_login_schema(), alerts_schema()];
+    let plans = vec![compile_rule(WALL_RESOLVE_RULE, &schemas)];
+    let err = match generate(&wfg, &schemas, &plans) {
+        Ok(_) => panic!("expected wall-clock rejection"),
+        Err(e) => e.detail().as_deref().unwrap_or_default().to_string(),
+    };
+    assert!(
+        err.contains("wall-clock") || err.contains("resolve ... wall"),
+        "应拒绝 wall 时钟规则，实际: {err}"
+    );
+}

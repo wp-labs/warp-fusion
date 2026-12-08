@@ -59,7 +59,14 @@ pub(super) fn generate_episode_clusters(
         );
     }
     if rule_struct.steps.is_empty() {
-        return Ok(Vec::new());
+        return error::fail(
+            WfgenReason::Validation,
+            format!(
+                "injection case '{}' uses `recover`, but rule '{}' has no `on event` step to inject \
+                 (recover 需要一条有事件步的 match 规则)",
+                case.stream, case.target_rule
+            ),
+        );
     }
     let num_clusters = resolve_cluster_count(overrides);
     if num_clusters == 0 {
@@ -82,16 +89,43 @@ pub(super) fn generate_episode_clusters(
             "`recover` requires a positive `:fixed` rule window",
         );
     }
-    let after = recover.after.or(rule_struct.resolve_after).ok_or_else(|| {
+    // 引擎用的是**规则里**的 `resolve after`；场景的 `for` 只能要求“多静默一会儿”，
+    // 不能把恢复提前（写短了会导致回落窗口不够、引擎永不恢复）。
+    let rule_after = rule_struct.resolve_after.ok_or_else(|| {
         error::error(
             WfgenReason::Validation,
             format!(
                 "injection case '{}' uses `recover`, but rule '{}' does not declare `resolve after` \
-                 (write `recover for <dur> {{ ... }}` or add `resolve after` to the rule)",
+                 (an episode can only be resolved by a rule that declares `resolve after`)",
                 case.stream, case.target_rule
             ),
         )
     })?;
+    // `resolve ... wall` 用处理墙钟度量，不可确定性重放/对拍（oracle 不会注入处理墙钟）。
+    if rule_struct.resolve_wall {
+        return error::fail(
+            WfgenReason::Validation,
+            format!(
+                "injection case '{}' uses `recover`, but rule '{}' declares `resolve ... wall`: \
+                 wall-clock recovery is non-deterministic and cannot be verified against the oracle",
+                case.stream, case.target_rule
+            ),
+        );
+    }
+    let after = match recover.after {
+        Some(d) if d < rule_after => {
+            return error::fail(
+                WfgenReason::Validation,
+                format!(
+                    "injection case '{}': `recover for {:?}` is shorter than the rule's `resolve after {:?}`; \
+                     the engine will not resolve in time (use `for` >= the rule value, or omit it)",
+                    case.stream, d, rule_after
+                ),
+            );
+        }
+        Some(d) => d,
+        None => rule_after,
+    };
 
     let start_ns = start
         .timestamp_nanos_opt()

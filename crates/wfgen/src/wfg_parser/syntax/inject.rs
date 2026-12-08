@@ -137,10 +137,22 @@ fn parse_explicit_injection_case(
             break;
         }
         // `recover [for DUR] { use(...) x N ... }`：命中后的静默/回落阶段（B8）。
+        // 只能用于 `hit`：near_miss/miss 本身就不产生告警，没有 episode 可恢复。
         if opt(wf_lang::parse_utils::kw("recover"))
             .parse_next(input)?
             .is_some()
         {
+            if mode != InjectCaseMode::Hit {
+                return Err(winnow::error::ErrMode::Cut(
+                    winnow::error::ContextError::new().add_context(
+                        input,
+                        &input.checkpoint(),
+                        StrContext::Expected(StrContextValue::Description(
+                            "`recover` is only valid for `hit` cases (near_miss/miss never fire, so there is no episode to resolve)",
+                        )),
+                    ),
+                ));
+            }
             if recover.is_some() {
                 return Err(winnow::error::ErrMode::Cut(
                     winnow::error::ContextError::new().add_context(

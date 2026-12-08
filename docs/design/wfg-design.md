@@ -88,8 +88,9 @@ replay_stmt      = "replay" , IDENT , "{" , "use" , "from" , STRING , "}" ;
 inject_case      = mode_kw , "<" , [ IDENT , ":" ] , INTEGER , ">" ,
                    "for" , IDENT , IDENT , "{" , inject_body , "}" ;
 mode_kw          = "hit" | "near_miss" | "miss" ;
-inject_body      = { step } , [ "spread" , DURATION ] ;
+inject_body      = { step } , [ recover_block ] , [ "spread" , DURATION ] ;
 step             = event_group | without_step | join_block ;
+recover_block    = "recover" , [ "for" , DURATION ] , "{" , { event_group } , "}" ;
 event_group      = [ "then" ] , "use" , value_source , "x" , INTEGER ;
 join_block       = "join" , IDENT , "as" , IDENT , "{" , { event_group } , "}" ;
 without_step     = [ "then" ] , "without" , "(" , predicate_list , ")" ,
@@ -122,6 +123,8 @@ value            = STRING | NUMBER | DURATION | "true" | "false"
 - `without(preds) [within D]` 是**构造约束**（不是步骤）：声明“该实体的窗口内不得出现
   匹配 `preds` 的事件”。**不写条数**、不注入事件、不占步骤位（不参与 VN24）。
   `within` 省略时取目标规则 `match` 的窗口长度。见 §3.8。
+- `recover { … }`（**仅 `hit`**）为同一实体在命中窗口之后追加回落窗口事件，驱动
+  `resolve after` 到点恢复（§12）；`for D` 必须 ≥ 规则的 `resolve after`（写短了报错）。
 - `replay <window> { use from "file" }` 是**照单发货**通道（§3.9）：不写条数、不做实体
   数学、不参与实体断言；可写多条，与 `inject` 并存。
 - 期望块 `expect {…}` 已删除，断言由模式承担（§3.2）。
@@ -1070,8 +1073,9 @@ scenario cpu_episode<seed=7> {
 }
 ```
 
-- `recover` **只能**出现在 `hit` 用例；目标规则必须声明 `resolve after`
-  （`for <dur>` 可覆盖规则里的 `after`，省略则取规则值）。
+- `recover` **只能**出现在 `hit` 用例（`near_miss`/`miss` 解析期报错）；目标规则必须声明
+  `resolve after`。`for <dur>` 只能要求**更长**的静默时长（必须 ≥ 规则值，写短了生成期报错——
+  引擎用的是规则里的 `after`，场景无法把恢复提前）；省略则取规则值。
 - 块内是若干个 `use(...) x N` 组，`N` = **每个回落窗口**的条数（≥ 1）。
 - 退回触发面选择「不满足阈值」的值是用户的责任；选错（仍达阈值）会由生成期断言
   **INJ3** 直接报错，而不是静默产出 0 条 `resolved`。
@@ -1098,7 +1102,8 @@ scenario cpu_episode<seed=7> {
   `__wfu_status`），否则报错（附「值没低于阈值 / duration 太短」的排查提示）。
 - oracle 复用**真实引擎**（`wfgen/src/oracle`），因此 `resolve` 的窗口收口/恢复判定
   与线上完全同源；`wfgen verify` 的 expected 里自然带上 `resolved` 行，无需另建断言层。
-- `OracleAlert.status` 是新增的加性字段（空串不序列化），既有 expected 文件形状不变。
+- `OracleAlert.status` 是新增的加性字段（旧数据/未知为空串，不序列化；`firing`/`resolved`
+  会写进 `.except.jsonl`），不参与 `verify` 的匹配键。
 
 ### 12.4 边界
 

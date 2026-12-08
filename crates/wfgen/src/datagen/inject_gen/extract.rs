@@ -223,6 +223,11 @@ pub(super) fn extract_rule_structure(
         steps,
         entity_id_field,
         resolve_after: rule_plan.match_plan.resolve.as_ref().map(|r| r.after),
+        resolve_wall: rule_plan
+            .match_plan
+            .resolve
+            .as_ref()
+            .is_some_and(|r| matches!(r.clock, wf_lang::ast::ResolveClock::Wall)),
         join_left_fields,
         joins,
     })

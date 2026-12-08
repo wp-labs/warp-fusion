@@ -253,7 +253,7 @@ impl InjectEntities {
             field,
             value,
             steps,
-            expect_resolved: case.recover.is_some(),
+            expect_resolved: case.recover.is_some() && matches!(case.mode, InjectCaseMode::Hit),
         });
     }
 }
@@ -296,6 +296,8 @@ pub(super) struct RuleStructure {
     /// 规则声明的 `resolve after`（无 `resolve` 则为 `None`）——注入 "命中 → 静默 →
     /// 恢复" 时据此计算需要多少个回落窗口（B8）。
     pub(super) resolve_after: Option<Duration>,
+    /// 规则的 `resolve after ... wall`（处理墙钟）：非确定性，不能用于 oracle 对拍。
+    pub(super) resolve_wall: bool,
     /// 规则的 join 子句里**驱动侧**的连接键字段（`on <left> == <right>` 的 left）。
     /// 与右行的连接键必须取同一个值——生成器把它们镜像成实体标识值写入驱动事件
     /// （见 [`RuleStructure::mirror_join_keys`]）。

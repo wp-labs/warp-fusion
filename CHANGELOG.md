@@ -2,6 +2,20 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.13.1-alpha] — 2026-12-08
+
+### 修复（`recover` 三轮回看）
+
+- **`recover` 只能用于 `hit`**：`near_miss` / `miss` 写 `recover` 现在解析期报错（它们本就不产生告警，没有 episode 可恢复）；`expect_resolved` 也只在 `hit` 上置位，避免无意义的 INJ3 失败。
+- **`recover for <dur>` 必须 ≥ 规则的 `resolve after`**：引擎用的是规则值，场景不能把恢复提前；写短了现在生成期报错（此前会少生成回落窗口、静默不恢复）。
+- **拒绝 `resolve ... wall` 的规则**：墙钟恢复不可确定性重放、oracle 无法对拍，`recover` 直接报错。
+- **规则无 `resolve after` / 无事件步时提前报错**（此前会静默产出 0 条或错到底）。
+- 文档修正：`OracleAlert.status` 会写进 `.except.jsonl`（加性字段），不再声称“既有 expected 形状不变”；EBNF 补 `recover_block`。
+
+### 测试
+
+- 补：`recover` 用于 `near_miss` 拒绝、`for` 短于规则、`for` 长于规则仍能恢复、规则无 `resolve`、`resolve ... wall` 拒绝。
+
 ## [0.13.0-alpha] — 2026-12-08
 
 ### 新增
@@ -16,13 +30,14 @@
   }
   ```
   - 回落窗口数 = `ceil(resolve_after / window) + 1`（多出的一个推进水位、收口最后一个窗口）；命中簇压进同一个 epoch 桶，回落事件各占一个连续的后续桶。
+  - `for <dur>` 用来要求**更长的静默时长**（必须 ≥ 规则的 `resolve after`，否则引擎来不及恢复、生成期报错）；省略则取规则值。
   - 场景 `duration` 不够容纳整个 episode 时生成期直接报错（给出所需时长）。
 - **生成期断言 INJ3**：`recover` 用例的每个 hit 实体必须在 oracle 里产出一条 `status = resolved`；没有则报错（附「值没低于阈值 / duration 太短」的排查提示）。
-- **`OracleAlert.status`**：oracle 告警新增 `__wfu_status`（`firing` / `resolved`）字段（空串不序列化，既有 expected 形状不变）；`wfgen verify` 的 expected 因此自然带上 `resolved` 行。
+- **`OracleAlert.status`**：oracle 告警新增 `__wfu_status`（`firing` / `resolved`）字段；旧数据/未知为空串且不序列化。`.except.jsonl` 因此新增一个 `status` 字段（加性，不影响 `verify` 的匹配键）。`wfgen verify` 的 expected 自然带上 `resolved` 行。
 
 ### 边界
 
-- `recover` 只能用于 `hit` 用例，目标规则必须声明 `resolve after`；暂不支持与 `join` 同用。
+- `recover` 只能用于 `hit` 用例（`near_miss`/`miss` 解析期报错）；目标规则必须声明 `resolve after`；暂不支持与 `join` 同用。
 - 设计说明见 `docs/design/wfg-design.md` §12。
 
 ## [0.12.6-alpha] — 2026-12-08

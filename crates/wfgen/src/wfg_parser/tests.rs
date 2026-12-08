@@ -1065,3 +1065,27 @@ scenario rec2<seed=7> {
     assert_eq!(recover.after, None, "省略 for = 取规则 resolve after");
     assert_eq!(recover.groups.len(), 1);
 }
+
+#[test]
+fn test_recover_rejected_in_near_miss() {
+    let err = parse_wfg(
+        r#"
+#[duration=1m]
+scenario rec_nm<seed=7> {
+    background { stream LoginWindow gen 1/s }
+    inject {
+        near_miss<src_ip: 1> for cpu_rule LoginWindow {
+            use(cpu=50) x 1
+            recover { use(cpu=10) x 1 }
+        }
+    }
+}
+"#,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        err.contains("only valid for `hit`"),
+        "recover 只能用于 hit，实际: {err}"
+    );
+}

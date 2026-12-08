@@ -2,6 +2,17 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.12.5-alpha] — 2026-12-08
+
+### 修复
+
+- **batch 模式下「规则 → 中间窗 → 规则」链路不再静默 0 行**（warp-fusion#140 B11）：`wfusion batch` 回放结束时同时 cancel 所有 rule task，下游规则可能在上游把中间行写进目标窗口之前就退出，导致建立在中问窗（`*_enriched_feed`）上的告警在 batch 里一条也不出（daemon 正常）。现改为按**中间窗链路最长跳数**多轮排空，每轮处理输入 + 冲刷中间窗后再会合；daemon 行为不变。CI / 本地回归现在可以直接用 `wfusion batch` 验证中间窗链路。
+- 回归用例：`wf-examples/core/intermediate_window`（batch 与 daemon 断言行数一致）。
+
+### 维护
+
+- **引擎升级 wp-reactor 2.10.0 → 2.10.1**。
+
 ## [0.12.4-alpha] — 2026-12-08
 
 ### 新增

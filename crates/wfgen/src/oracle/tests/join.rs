@@ -89,6 +89,7 @@ fn make_join_key_rule_plan() -> RulePlan {
             tracked_bind_fields: std::collections::HashMap::new(),
             tracked_plain_fields: std::collections::HashSet::new(),
             field_modes: Default::default(),
+            resolve: None,
             needs_field_history: false,
             trigger_event_needed: false,
         },

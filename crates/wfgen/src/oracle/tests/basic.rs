@@ -318,6 +318,7 @@ fn multi_alias_same_window_both_receive_events() {
             tracked_bind_fields: std::collections::HashMap::new(),
             tracked_plain_fields: std::collections::HashSet::new(),
             field_modes: Default::default(),
+            resolve: None,
             needs_field_history: false,
             trigger_event_needed: false,
         },

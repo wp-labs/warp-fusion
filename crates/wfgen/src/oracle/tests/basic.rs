@@ -663,3 +663,62 @@ fn large_digit_entity_id_is_not_quantized() {
         "实体 ID 必须逐位精确（落 Float 会被量化成另一个十进制串）"
     );
 }
+
+#[test]
+fn eos_drains_open_episode_as_resolved() {
+    // 告警生命周期：bucket0 命中后不再有事件。收尾 `close_all` 只建立 episode
+    // （fired → 不判恢复），resolved 必须由 `drain_resolved_episodes` 输出——
+    // 与运行时 flush（`rule_task_scan`）对齐。缺 drain 时这里只会得到 1 条。
+    let mut plan = make_simple_rule_plan();
+    plan.match_plan.window_spec = WindowSpec::Fixed(Duration::from_secs(30));
+    plan.match_plan.event_steps[0].branches[0].agg.threshold = Expr::Number(1.0);
+    plan.match_plan.resolve = Some(wf_lang::plan::ResolvePlan {
+        after: Duration::from_secs(30),
+        hysteresis_percent: None,
+        steps: vec![StepPlan {
+            branches: vec![BranchPlan {
+                label: None,
+                source: "fail".to_string(),
+                field: None,
+                guard: None,
+                agg: AggPlan {
+                    transforms: vec![],
+                    measure: Measure::Count,
+                    cmp: CmpOp::Le,
+                    threshold: Expr::Number(0.0),
+                },
+            }],
+        }],
+    });
+
+    let start: chrono::DateTime<Utc> = "2024-01-01T00:00:00Z".parse().unwrap();
+    let duration = Duration::from_secs(3600);
+    let events = vec![make_event(
+        "s1",
+        "LoginWindow",
+        "10.0.0.1",
+        "2024-01-01T00:00:01Z",
+    )];
+
+    let result = run_oracle(&events, &[plan], &start, &duration, None).unwrap();
+    assert_eq!(
+        result.alerts.len(),
+        2,
+        "firing + drain-resolved: {:?}",
+        result.alerts.iter().map(|a| &a.origin).collect::<Vec<_>>()
+    );
+    assert!(
+        result
+            .alerts
+            .iter()
+            .any(|a| a.origin == "event" && a.entity_id == "10.0.0.1"),
+        "missing firing alert"
+    );
+    assert!(
+        result
+            .alerts
+            .iter()
+            .any(|a| a.origin == "close:flush" && a.entity_id == "10.0.0.1"),
+        "missing drained resolved alert"
+    );
+}

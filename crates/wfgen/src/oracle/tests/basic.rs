@@ -690,6 +690,7 @@ fn eos_does_not_emit_resolved_for_open_episode() {
                 },
             }],
         }],
+        ..Default::default()
     });
 
     let start: chrono::DateTime<Utc> = "2024-01-01T00:00:00Z".parse().unwrap();

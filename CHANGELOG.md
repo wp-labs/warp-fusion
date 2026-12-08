@@ -2,6 +2,18 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.12.3-alpha] — 2026-12-08
+
+### 新增
+
+- **WFL 新增 `emit once | emit every`（写在 `resolve` 之后）**：默认 `emit once` —— 一条告警（episode）只发一条 firing，稳态下不再每窗口刷一条记录；需要逐窗心跳的规则写 `emit every`。告警的“开始 / 结束”各一条，重复通知（`repeat_interval`）交由消息中心按策略决定。
+- **firing 记录也带告警身份**：声明了 `resolve` 的规则，firing 与 resolved 共用同一个 `__wfu_status` / `__wfu_episode_id` / `__wfu_episode_start_time`（`__wfu_episode_end_time` 只给 resolved，不猜 `endsAt`）。消费侧可以直接按 `episode_id` 把恢复配回对应的告警，不再靠 `(rule, entity)` 推断；引擎重启、`emit every` 的重复 firing、重投乱序都不会配错。未声明 `resolve` 的规则输出不变。
+- **`wfl` 内联测试 DSL**：`@__wfu_status` 在 firing 行上求值为 `"firing"`（此前为空串）。
+
+### 维护
+
+- **引擎升级 wp-reactor 2.8.1 → 2.9.0**：带入 `emit once/every`、episode 在首个命中时建立、firing 带 episode 身份。未声明 `resolve` 的规则输出逐字节不变。
+
 ## [0.12.2-alpha] — 2026-12-08
 
 ### 修复

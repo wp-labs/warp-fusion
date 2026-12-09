@@ -88,6 +88,41 @@ fn print_colored(e: &RuleExplanation) {
             println!("      step {}: {}", i + 1, step);
         }
     }
+    if let Some(ref resolve) = e.match_expl.resolve {
+        println!(
+            "    {BOLD}resolve:{RESET} after {} {DIM}({}){RESET} emit {}",
+            resolve.after, resolve.clock, resolve.emit
+        );
+        if let Some(pct) = resolve.hysteresis_percent {
+            println!("      {DIM}hysteresis {}%{RESET}", pct);
+        } else if !resolve.steps.is_empty() {
+            println!("      {BOLD}recovered when:{RESET}");
+            for (i, step) in resolve.steps.iter().enumerate() {
+                println!("        step {}: {}", i + 1, step);
+            }
+        }
+    }
+    if !e.match_expl.severities.is_empty() {
+        let sw = e
+            .match_expl
+            .severities
+            .iter()
+            .map(|s| s.name.len())
+            .max()
+            .unwrap_or(0);
+        println!("    {BOLD}severity:{RESET}");
+        for sev in &e.match_expl.severities {
+            println!(
+                "      {CYAN}{:width$}{RESET} {DIM}(level {}){RESET} when {} {} {}",
+                sev.name,
+                sev.level,
+                sev.label,
+                sev.cmp,
+                sev.threshold,
+                width = sw
+            );
+        }
+    }
 
     // Score
     println!("  {BOLD}Score:{RESET} {GREEN}{}{RESET}", e.score);

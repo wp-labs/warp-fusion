@@ -2,6 +2,13 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.17.1-alpha] — 2026-12-09
+
+### Changed
+
+- 引擎依赖同步到 `wp-reactor v2.14.1`：`wfl explain` 的 resolve / severity 测试与注释修正，
+  无行为变化。
+
 ## [0.17.0-alpha] — 2026-12-09
 
 ### Added

@@ -2,6 +2,15 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.15.0-alpha] — 2026-12-09
+
+### Added
+
+- **引擎升级 wp-reactor 2.12.2 → 2.13.0**：值分档新增 **全局级别** `__wfu_severity_level`
+  （`info=0 < warning=1 < critical=2`），跨规则可比；`yield` 可用 `@__wfu_severity_level`。
+- 档位名按产品词表校验（`info < warning < critical`）；未知名字报错；规则可只声明子集。
+- 档位选择改为「满足的最高全局级别」，与声明顺序无关。
+
 ## [0.14.2-alpha] — 2026-12-09
 
 ### Fixed

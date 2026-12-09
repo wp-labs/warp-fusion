@@ -2,6 +2,13 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.14.2-alpha] — 2026-12-09
+
+### Fixed
+
+- **引擎升级 wp-reactor 2.12.1 → 2.12.2**：resolved 行现在也会把 episode 峰值注入档位标签，
+  `score(<label>)` 在 `fire` / `escalate` / `resolve` 三行都可求值（不再因恢复行求值失败而丢记录）。
+
 ## [0.14.1-alpha] — 2026-12-09
 
 ### 维护

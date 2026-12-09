@@ -2,6 +2,29 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.14.0-alpha] — 2026-12-09
+
+### Added
+
+- **引擎升级 wp-reactor 2.11.1 → 2.12.0（发布火车）。**
+- **WFL 值分档 `severity`（#140 B12）**：同一条告警按指标值分级，升级不换身份：
+  ```wfl
+  match<host:1m:fixed> {
+      on event { cpu: m.cpu | avg >= 80; }
+      resolve after 5m hysteresis 10%
+      severity warning  when cpu >= 80
+      severity critical when cpu >= 90
+      emit once
+  }
+  ```
+  - `severity <name> when <label> <cmp> <number>`，按声明顺序从低到高，命中取最高满足档；
+  - 需要 `resolve`；当前仅支持事件路径规则（不支持 `on close` / `and close`）；
+  - 档位只升不降，升级即使在 `emit once` 下也发一条 `escalate`，共用同一 `__wfu_episode_id`。
+- **告警契约新增字段**（仅配置 `severity` 的规则）：`__wfu_severity`、`__wfu_prev_severity`、
+  `__wfu_alert_event`（`fire`/`escalate`/`resolve`）、`__wfu_alert_value`（**告警得分**）。
+  `yield` 可引用 `@__wfu_severity` / `@__wfu_alert_value` 等。
+- `wf-examples/core/severity_tier`：值分档示例（warning → escalate critical → resolved）。
+
 ## [0.13.2-alpha] — 2026-12-08
 
 ### 维护

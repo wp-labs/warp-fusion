@@ -222,13 +222,14 @@ fn parse_actual_alert_line(line: &str) -> WfgenResult<ActualAlert> {
             &["fired_at", "__wfu_fired_at", "emit_time", "__wfu_emit_time"],
         )?,
         lifecycle: crate::oracle::OracleLifecycle {
-            status: read_string_opt(&obj, &["status", "__wfu_status"]),
-            severity: read_string_opt(&obj, &["severity", "__wfu_severity"]),
-            severity_level: read_u8_opt(&obj, &["severity_level", "__wfu_severity_level"]),
-            prev_severity: read_string_opt(&obj, &["prev_severity", "__wfu_prev_severity"]),
-            alert_event: read_string_opt(&obj, &["alert_event", "__wfu_alert_event"]),
-            alert_value: read_f64_opt(&obj, &["alert_value", "__wfu_alert_value"]),
-            episode_id: read_string_opt(&obj, &["episode_id", "__wfu_episode_id"]),
+            // 系统字段优先：规则自己的 yield 也可能叫 `status`/`severity`。
+            status: read_string_opt(&obj, &["__wfu_status", "status"]),
+            severity: read_string_opt(&obj, &["__wfu_severity", "severity"]),
+            severity_level: read_u8_opt(&obj, &["__wfu_severity_level", "severity_level"]),
+            prev_severity: read_string_opt(&obj, &["__wfu_prev_severity", "prev_severity"]),
+            alert_event: read_string_opt(&obj, &["__wfu_alert_event", "alert_event"]),
+            alert_value: read_f64_opt(&obj, &["__wfu_alert_value", "alert_value"]),
+            episode_id: read_string_opt(&obj, &["__wfu_episode_id", "episode_id"]),
         },
     })
 }
@@ -392,6 +393,27 @@ mod tests {
         )
         .unwrap();
         assert!(alert.lifecycle.is_empty(), "旧形状不应有生命周期字段");
+    }
+
+    #[test]
+    fn lifecycle_system_fields_win_over_yield_collisions() {
+        let alert = parse_actual_alert_line(
+            r#"{
+                "__wfu_rule_name":"r4",
+                "__wfu_score":80.0,
+                "__wfu_entity_type":"host",
+                "__wfu_entity_id":"web-1",
+                "__wfu_origin":"close:timeout",
+                "__wfu_fired_at":"2024-01-01T00:05:00Z",
+                "__wfu_status":"resolved",
+                "__wfu_severity":"critical",
+                "status":"yield-status",
+                "severity":"yield-severity"
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(alert.lifecycle.status, "resolved");
+        assert_eq!(alert.lifecycle.severity, "critical");
     }
 
     #[test]

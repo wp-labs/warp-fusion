@@ -63,8 +63,11 @@ pub fn assert_inject_modes(
 
         // INJ3（B8）：声明了 `recover { ... }` 的 hit 实体必须产生一条 `resolved`。
         if entity.expect_resolved {
-            let has_resolved =
-                hits.is_some_and(|alerts| alerts.iter().any(|alert| alert.status == "resolved"));
+            let has_resolved = hits.is_some_and(|alerts| {
+                alerts
+                    .iter()
+                    .any(|alert| alert.lifecycle.status == "resolved")
+            });
             if !has_resolved {
                 unresolved.push(entity);
             }

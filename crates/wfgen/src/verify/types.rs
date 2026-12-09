@@ -1,3 +1,5 @@
+use crate::oracle::OracleLifecycle;
+
 /// An actual alert to compare against oracle expectations.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ActualAlert {
@@ -7,6 +9,24 @@ pub struct ActualAlert {
     pub entity_id: String,
     pub origin: String,
     pub fired_at: String,
+    /// 生命周期 / 分档字段（从 `__wfu_*` 系统字段解析；缺失则全空）。
+    #[serde(flatten, default)]
+    pub lifecycle: OracleLifecycle,
+}
+
+impl ActualAlert {
+    /// 从引擎输出记录构造（`wfl replay` / `wfgen` 共用同一映射）。
+    pub fn from_record(record: &wf_engine::alert::OutputRecord) -> Self {
+        Self {
+            rule_name: record.rule_name.to_string(),
+            score: record.score,
+            entity_type: record.entity_type.to_string(),
+            entity_id: record.entity_id.clone(),
+            origin: record.origin.as_str().to_string(),
+            fired_at: record.fired_at.clone(),
+            lifecycle: crate::oracle::oracle_lifecycle(&record.lifecycle),
+        }
+    }
 }
 
 /// Summary statistics of the verify comparison.
@@ -45,6 +65,11 @@ pub struct MismatchDetail {
     pub actual_score: f64,
     pub expected_time: String,
     pub actual_time: String,
+    /// 不一致的原因：`time` / `score` / `status` / `severity` /
+    /// `severity_level` / `prev_severity` / `alert_event` / `alert_value` /
+    /// `episode_id`。旧报告为空串（不序列化）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
 }
 
 /// Full verification report.

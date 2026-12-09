@@ -111,7 +111,7 @@ pub fn verify(
                         time: act[idx].fired_at.clone(),
                     });
                 }
-                for &(exp_idx, act_idx) in &result.mismatches {
+                for &(exp_idx, act_idx, ref reason) in &result.mismatches {
                     mismatch_details.push(MismatchDetail {
                         rule_name: exp[exp_idx].rule_name.clone(),
                         entity_type: exp[exp_idx].entity_type.clone(),
@@ -120,6 +120,7 @@ pub fn verify(
                         actual_score: act[act_idx].score,
                         expected_time: exp[exp_idx].emit_time.clone(),
                         actual_time: act[act_idx].fired_at.clone(),
+                        reason: reason.clone(),
                     });
                 }
             }

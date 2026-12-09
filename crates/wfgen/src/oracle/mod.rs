@@ -1,6 +1,48 @@
 #[cfg(test)]
 mod tests;
 
+/// 告警生命周期 / 值分档字段（oracle 与 actual 共用）。
+///
+/// `status` 是 `__wfu_status`；其余是配置了 `severity` 的规则才会出现的
+/// 分档字段。空串 / `None` = 该规则没有这个字段（旧 expected 文件因此仍可读）。
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OracleLifecycle {
+    /// `__wfu_status`（`firing` / `resolved`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub status: String,
+    /// `__wfu_severity`（`info` / `warning` / `critical`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub severity: String,
+    /// `__wfu_severity_level`（全局 0/1/2）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity_level: Option<u8>,
+    /// `__wfu_prev_severity`（仅 `escalate`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prev_severity: String,
+    /// `__wfu_alert_event`（`fire` / `escalate` / `resolve`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alert_event: String,
+    /// `__wfu_alert_value`（判定档位的度量值）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_value: Option<f64>,
+    /// `__wfu_episode_id`（16 hex）——firing/escalate/resolved 共用。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub episode_id: String,
+}
+
+impl OracleLifecycle {
+    /// 是否完全没有生命周期信息（未配置 `resolve` / `severity`）。
+    pub fn is_empty(&self) -> bool {
+        self.status.is_empty()
+            && self.severity.is_empty()
+            && self.severity_level.is_none()
+            && self.prev_severity.is_empty()
+            && self.alert_event.is_empty()
+            && self.alert_value.is_none()
+            && self.episode_id.is_empty()
+    }
+}
+
 /// An oracle alert produced by the reference evaluator.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OracleAlert {
@@ -9,10 +51,9 @@ pub struct OracleAlert {
     pub entity_type: String,
     pub entity_id: String,
     pub origin: String,
-    /// `__wfu_status`（`firing` / `resolved`）；未启用 `resolve` 的规则恒为 `firing`。
-    /// 空串 = 未知（旧数据），不参与序列化（避免改变既有 expected 文件形状）。
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub status: String,
+    /// 生命周期 / 分档字段（扁平化到 JSON 顶层，保持旧 `status` 键位置）。
+    #[serde(flatten)]
+    pub lifecycle: OracleLifecycle,
     /// ISO 8601 — logical time (triggering event's timestamp).
     pub emit_time: String,
     /// Evaluated `yield (...)` field values (name → formatted string), in
@@ -824,7 +865,7 @@ impl StatsOracleEngine {
             };
             for _ in 0..n_records {
                 alerts.push(OracleAlert {
-                    status: Default::default(),
+                    lifecycle: Default::default(),
                     rule_name: self.name.clone(),
                     score: self.score,
                     entity_type: self.entity_type.clone(),
@@ -926,11 +967,41 @@ fn push_alert(alert_record: wf_engine::alert::OutputRecord, alerts: &mut Vec<Ora
         entity_type: alert_record.entity_type.to_string(),
         entity_id: alert_record.entity_id,
         origin: alert_record.origin.as_str().to_string(),
-        status: alert_record.lifecycle.status.as_str().to_string(),
+        lifecycle: oracle_lifecycle(&alert_record.lifecycle),
         emit_time: alert_record.fired_at.clone(),
         fields: yield_fields(&alert_record.yield_fields),
         intermediate: false,
     });
+}
+
+/// `AlertLifecycle` → oracle 扁平生命周期/分档字段。
+///
+/// 不依赖完整 `OutputRecord`，便于单测。
+pub(crate) fn oracle_lifecycle(lifecycle: &wf_engine::alert::AlertLifecycle) -> OracleLifecycle {
+    let severity = lifecycle.severity.as_ref();
+    OracleLifecycle {
+        // 与引擎契约一致：只有启用 `resolve` 的规则才输出 `__wfu_status`。
+        status: if lifecycle.has_episode() {
+            lifecycle.status.as_str().to_string()
+        } else {
+            String::new()
+        },
+        severity: severity.map(|s| s.name.to_string()).unwrap_or_default(),
+        severity_level: severity.map(|s| s.level),
+        prev_severity: severity
+            .and_then(|s| s.prev.as_ref())
+            .map(|p| p.to_string())
+            .unwrap_or_default(),
+        alert_event: severity
+            .map(|s| s.event.as_str().to_string())
+            .unwrap_or_default(),
+        alert_value: severity.and_then(|s| s.value),
+        episode_id: lifecycle
+            .episode_id
+            .as_deref()
+            .unwrap_or_default()
+            .to_string(),
+    }
 }
 
 /// 输出分派（2026-08-23 q13 双规则链中间管道）：sink 输出只计数；中间输出
@@ -957,7 +1028,7 @@ fn record_output(
         entity_type: record.entity_type.to_string(),
         entity_id: record.entity_id,
         origin: record.origin.as_str().to_string(),
-        status: record.lifecycle.status.as_str().to_string(),
+        lifecycle: oracle_lifecycle(&record.lifecycle),
         emit_time: record.fired_at.clone(),
         fields: yield_fields(&record.yield_fields),
         intermediate: is_inter,
@@ -1105,7 +1176,7 @@ fn collect_close_alerts(
                 entity_type: alert_record.entity_type.to_string(),
                 entity_id: alert_record.entity_id,
                 origin: alert_record.origin.as_str().to_string(),
-                status: alert_record.lifecycle.status.as_str().to_string(),
+                lifecycle: oracle_lifecycle(&alert_record.lifecycle),
                 emit_time: alert_record.fired_at.clone(),
                 fields: yield_fields(&alert_record.yield_fields),
                 intermediate: false,

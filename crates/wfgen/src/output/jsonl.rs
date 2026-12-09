@@ -221,7 +221,51 @@ fn parse_actual_alert_line(line: &str) -> WfgenResult<ActualAlert> {
             &obj,
             &["fired_at", "__wfu_fired_at", "emit_time", "__wfu_emit_time"],
         )?,
+        lifecycle: crate::oracle::OracleLifecycle {
+            status: read_string_opt(&obj, &["status", "__wfu_status"]),
+            severity: read_string_opt(&obj, &["severity", "__wfu_severity"]),
+            severity_level: read_u8_opt(&obj, &["severity_level", "__wfu_severity_level"]),
+            prev_severity: read_string_opt(&obj, &["prev_severity", "__wfu_prev_severity"]),
+            alert_event: read_string_opt(&obj, &["alert_event", "__wfu_alert_event"]),
+            alert_value: read_f64_opt(&obj, &["alert_value", "__wfu_alert_value"]),
+            episode_id: read_string_opt(&obj, &["episode_id", "__wfu_episode_id"]),
+        },
     })
+}
+
+/// 可缺省的字符串字段：缺失 / null / 非标量 → 空串（不报错）。
+fn read_string_opt(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> String {
+    for key in keys {
+        if let Some(value) = obj.get(*key) {
+            return match value {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Number(n) => n.to_string(),
+                serde_json::Value::Bool(b) => b.to_string(),
+                _ => String::new(),
+            };
+        }
+    }
+    String::new()
+}
+
+/// 可缺省的 u8 字段（全局级别）：缺失 / 非整数 → `None`。
+fn read_u8_opt(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> Option<u8> {
+    for key in keys {
+        if let Some(value) = obj.get(*key) {
+            return value.as_u64().and_then(|n| u8::try_from(n).ok());
+        }
+    }
+    None
+}
+
+/// 可缺省的 f64 字段：缺失 / 非数字 → `None`。
+fn read_f64_opt(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> Option<f64> {
+    for key in keys {
+        if let Some(value) = obj.get(*key) {
+            return value.as_f64();
+        }
+    }
+    None
 }
 
 fn read_string(
@@ -302,6 +346,52 @@ mod tests {
         assert_eq!(alert.entity_id, "10.0.0.1");
         assert_eq!(alert.origin, "close:timeout");
         assert_eq!(alert.fired_at, "2024-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn parses_lifecycle_and_severity_fields() {
+        let alert = parse_actual_alert_line(
+            r#"{
+                "__wfu_rule_name":"r3",
+                "__wfu_score":95.0,
+                "__wfu_entity_type":"host",
+                "__wfu_entity_id":"web-1",
+                "__wfu_origin":"event",
+                "__wfu_fired_at":"2024-01-01T00:05:00Z",
+                "__wfu_status":"firing",
+                "__wfu_severity":"critical",
+                "__wfu_severity_level":2,
+                "__wfu_prev_severity":"warning",
+                "__wfu_alert_event":"escalate",
+                "__wfu_alert_value":95.0,
+                "__wfu_episode_id":"88aca9af337fd9ee"
+            }"#,
+        )
+        .unwrap();
+
+        assert_eq!(alert.lifecycle.status, "firing");
+        assert_eq!(alert.lifecycle.severity, "critical");
+        assert_eq!(alert.lifecycle.severity_level, Some(2));
+        assert_eq!(alert.lifecycle.prev_severity, "warning");
+        assert_eq!(alert.lifecycle.alert_event, "escalate");
+        assert_eq!(alert.lifecycle.alert_value, Some(95.0));
+        assert_eq!(alert.lifecycle.episode_id, "88aca9af337fd9ee");
+    }
+
+    #[test]
+    fn legacy_actual_alert_has_empty_lifecycle() {
+        let alert = parse_actual_alert_line(
+            r#"{
+                "rule_name":"r1",
+                "score":42.5,
+                "entity_type":"ip",
+                "entity_id":"10.0.0.1",
+                "origin":"event",
+                "fired_at":"2024-01-01T00:00:00Z"
+            }"#,
+        )
+        .unwrap();
+        assert!(alert.lifecycle.is_empty(), "旧形状不应有生命周期字段");
     }
 
     #[test]

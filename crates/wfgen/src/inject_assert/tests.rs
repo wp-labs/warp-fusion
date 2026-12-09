@@ -33,7 +33,7 @@ fn alert(rule: &str, entity_id: &str, origin: &str) -> OracleAlert {
         entity_type: "ip".to_string(),
         entity_id: entity_id.to_string(),
         origin: origin.to_string(),
-        status: String::new(),
+        lifecycle: Default::default(),
         emit_time: "2024-01-01T00:00:00+00:00".to_string(),
         fields: Vec::new(),
         intermediate: false,
@@ -199,6 +199,6 @@ fn inj3_passes_when_resolved_present() {
     e.expect_resolved = true;
     let firing = alert("r", "10.0.0.1", "event");
     let mut resolved = alert("r", "10.0.0.1", "close:timeout");
-    resolved.status = "resolved".to_string();
+    resolved.lifecycle.status = "resolved".to_string();
     assert_eq!(assert_inject_modes(&[e], &[firing, resolved]).unwrap(), 1);
 }

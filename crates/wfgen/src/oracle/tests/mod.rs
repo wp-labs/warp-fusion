@@ -181,3 +181,66 @@ mod conv;
 mod deferred;
 mod join;
 mod stats;
+
+// ---------------------------------------------------------------------------
+// 生命周期 / 值分档：OracleAlert 映射与 serde 兼容
+// ---------------------------------------------------------------------------
+
+use std::sync::Arc;
+
+use wf_engine::alert::{AlertEvent, AlertLifecycle, AlertSeverity};
+
+use crate::oracle::{OracleAlert, OracleLifecycle, oracle_lifecycle};
+
+#[test]
+fn oracle_lifecycle_maps_severity_fields() {
+    let lc = AlertLifecycle::firing(
+        Arc::from("88aca9af337fd9ee"),
+        Arc::from("2024-01-01T00:00:00Z"),
+    )
+    .with_severity(Some(AlertSeverity::new(
+        "critical",
+        2,
+        Some("warning"),
+        AlertEvent::Escalate,
+        Some(95.0),
+    )));
+    let got = oracle_lifecycle(&lc);
+    assert_eq!(got.status, "firing");
+    assert_eq!(got.severity, "critical");
+    assert_eq!(got.severity_level, Some(2));
+    assert_eq!(got.prev_severity, "warning");
+    assert_eq!(got.alert_event, "escalate");
+    assert_eq!(got.alert_value, Some(95.0));
+    assert_eq!(got.episode_id, "88aca9af337fd9ee");
+}
+
+#[test]
+fn oracle_alert_serializes_flat_and_reads_legacy() {
+    let alert = OracleAlert {
+        rule_name: "r1".to_string(),
+        score: 85.0,
+        entity_type: "ip".to_string(),
+        entity_id: "10.0.0.1".to_string(),
+        origin: "event".to_string(),
+        lifecycle: OracleLifecycle {
+            status: "firing".to_string(),
+            severity: "warning".to_string(),
+            severity_level: Some(1),
+            ..Default::default()
+        },
+        emit_time: "2024-01-01T00:05:00Z".to_string(),
+        fields: vec![],
+        intermediate: false,
+    };
+    let json = serde_json::to_string(&alert).unwrap();
+    assert!(json.contains("\"status\":\"firing\""), "{json}");
+    assert!(json.contains("\"severity\":\"warning\""), "{json}");
+    assert!(json.contains("\"severity_level\":1"), "{json}");
+
+    // 旧 expected（没有生命周期字段）仍可读：flatten + default。
+    let legacy = r#"{"rule_name":"r1","score":85.0,"entity_type":"ip","entity_id":"10.0.0.1","origin":"event","emit_time":"2024-01-01T00:05:00Z"}"#;
+    let parsed: OracleAlert = serde_json::from_str(legacy).unwrap();
+    assert!(parsed.lifecycle.is_empty(), "旧 JSON 的 lifecycle 应为空");
+    assert_eq!(parsed.rule_name, "r1");
+}

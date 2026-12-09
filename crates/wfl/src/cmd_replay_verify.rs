@@ -53,18 +53,7 @@ pub fn run(
     let replay =
         crate::cmd_replay::replay_events_from_file(&wfl_file, &all_schemas, reader, color, true)?;
 
-    let actual: Vec<ActualAlert> = replay
-        .alerts
-        .into_iter()
-        .map(|a| ActualAlert {
-            rule_name: a.rule_name.to_string(),
-            score: a.score,
-            entity_type: a.entity_type.to_string(),
-            entity_id: a.entity_id,
-            origin: a.origin.as_str().to_string(),
-            fired_at: a.fired_at,
-        })
-        .collect();
+    let actual: Vec<ActualAlert> = replay.alerts.iter().map(ActualAlert::from_record).collect();
 
     let expected_alerts = read_oracle_jsonl(&resolved.expected).wfl()?;
 

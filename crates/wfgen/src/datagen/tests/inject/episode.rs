@@ -124,15 +124,20 @@ scenario episode<seed=7> {
     let oracle = run_oracle(&result.events, &plans, &start, &duration, None).unwrap();
     let eid = entity_id_of_value(&value);
     assert!(
-        oracle
-            .alerts
-            .iter()
-            .any(|a| a.rule_name == "episode_rule" && a.entity_id == eid && a.status == "resolved"),
+        oracle.alerts.iter().any(|a| {
+            a.rule_name == "episode_rule" && a.entity_id == eid && a.lifecycle.status == "resolved"
+        }),
         "该实体应产生 resolved；实际告警: {:?}",
         oracle
             .alerts
             .iter()
-            .map(|a| (a.entity_id.clone(), a.status.clone(), a.origin.clone()))
+            .map(|a| {
+                (
+                    a.entity_id.clone(),
+                    a.lifecycle.status.clone(),
+                    a.origin.clone(),
+                )
+            })
             .collect::<Vec<_>>()
     );
 }
@@ -285,7 +290,7 @@ scenario longer_for<seed=7> {
         oracle
             .alerts
             .iter()
-            .any(|a| a.entity_id == eid && a.status == "resolved"),
+            .any(|a| a.entity_id == eid && a.lifecycle.status == "resolved"),
         "更长的 for 仍应产出 resolved"
     );
 }

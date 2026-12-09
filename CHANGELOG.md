@@ -2,6 +2,21 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.16.0-alpha] — 2026-12-09
+
+### Added
+
+- **wfgen oracle 支持生命周期 / 值分档字段**：
+  - `OracleAlert`（expected）新增 `severity` / `severity_level` / `prev_severity` /
+    `alert_event` / `alert_value` / `episode_id`（与 `status` 一起扁平化到 JSON 顶层）；
+    未配置 `resolve`/`severity` 的规则保持空值，不改变旧 expected 形状。
+  - `ActualAlert` 从 `__wfu_status` / `__wfu_severity` / `__wfu_severity_level` /
+    `__wfu_prev_severity` / `__wfu_alert_event` / `__wfu_alert_value` / `__wfu_episode_id`
+    解析同样的字段。
+  - `wfgen verify` 在 **expected 侧有值**时对拍这些字段，缺失则跳过（旧 expected 文件兼容）；
+    `MismatchDetail` 新增 `reason`（`time` / `score` / `status` / `severity` / ...）。
+  - 例：`alert_episode` 实测 6/6 一致（3 firing + 3 resolved，含 `episode_id`）。
+
 ## [0.15.1-alpha] — 2026-12-09
 
 ### Fixed

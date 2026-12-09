@@ -5,8 +5,8 @@ use super::types::ActualAlert;
 /// Result of greedy matching within a single key group.
 pub(super) struct MatchResult {
     pub(super) matched: usize,
-    /// (expected_idx, actual_idx) pairs with score mismatch.
-    pub(super) mismatches: Vec<(usize, usize)>,
+    /// (expected_idx, actual_idx, reason) 对：时间/分数/生命周期不一致。
+    pub(super) mismatches: Vec<(usize, usize, String)>,
     /// Indices into the expected slice that were not paired.
     pub(super) missing_indices: Vec<usize>,
     /// Indices into the actual slice that were not paired.
@@ -65,10 +65,19 @@ pub(super) fn greedy_match(
             paired_expected[ei] = true;
             let score_diff = (exp.score - actual[j].score).abs();
             let time_diff = best_dist; // abs time diff in seconds
-            if score_diff <= score_tolerance && time_diff <= time_tolerance_secs {
+            let time_ok = time_diff <= time_tolerance_secs;
+            let score_ok = score_diff <= score_tolerance;
+            if time_ok && score_ok && lifecycle_matches(exp, actual[j]) {
                 matched += 1;
             } else {
-                mismatches.push((ei, j));
+                let reason = if !time_ok {
+                    "time"
+                } else if !score_ok {
+                    "score"
+                } else {
+                    lifecycle_mismatch_reason(exp, actual[j])
+                };
+                mismatches.push((ei, j, reason.to_string()));
             }
         }
     }
@@ -93,6 +102,50 @@ pub(super) fn greedy_match(
         missing_indices,
         unexpected_indices,
     }
+}
+
+/// expected 侧有值的生命周期字段必须与 actual 一致；expected 缺失（空/None）则
+/// **不断言**（旧 expected 文件、未配置 `resolve`/`severity` 的规则保持兼容）。
+fn lifecycle_matches(exp: &OracleAlert, act: &ActualAlert) -> bool {
+    lifecycle_mismatch_reason(exp, act).is_empty()
+}
+
+/// 返回第一个不一致的生命周期字段名（全部一致 → 空串）。
+fn lifecycle_mismatch_reason(exp: &OracleAlert, act: &ActualAlert) -> &'static str {
+    let e = &exp.lifecycle;
+    let a = &act.lifecycle;
+    if !e.status.is_empty() && e.status != a.status {
+        return "status";
+    }
+    if !e.severity.is_empty() && e.severity != a.severity {
+        return "severity";
+    }
+    if e.severity_level.is_some() && e.severity_level != a.severity_level {
+        return "severity_level";
+    }
+    if !e.prev_severity.is_empty() && e.prev_severity != a.prev_severity {
+        return "prev_severity";
+    }
+    if !e.alert_event.is_empty() && e.alert_event != a.alert_event {
+        return "alert_event";
+    }
+    if let Some(expected) = e.alert_value
+        && !float_close(expected, a.alert_value)
+    {
+        return "alert_value";
+    }
+    if !e.episode_id.is_empty() && e.episode_id != a.episode_id {
+        return "episode_id";
+    }
+    ""
+}
+
+fn float_close(expected: f64, actual: Option<f64>) -> bool {
+    let Some(actual) = actual else {
+        return false;
+    };
+    let diff = (expected - actual).abs();
+    diff <= 1e-9 * expected.abs().max(actual.abs()).max(1.0)
 }
 
 /// Parse an ISO 8601 timestamp to seconds-since-epoch (approximate, for ordering).

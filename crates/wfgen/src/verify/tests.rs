@@ -4,7 +4,7 @@ use crate::verify::{ActualAlert, EmptyPolicy, verify};
 #[test]
 fn exact_match_passes() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -22,6 +22,7 @@ fn exact_match_passes() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -35,7 +36,7 @@ fn exact_match_passes() {
 #[test]
 fn missing_alert_fails() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -64,6 +65,7 @@ fn unexpected_alert_fails() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -74,7 +76,7 @@ fn unexpected_alert_fails() {
 #[test]
 fn score_mismatch_fails() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -92,6 +94,7 @@ fn score_mismatch_fails() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -102,7 +105,7 @@ fn score_mismatch_fails() {
 #[test]
 fn score_within_tolerance_passes() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -120,6 +123,7 @@ fn score_within_tolerance_passes() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -157,7 +161,7 @@ fn empty_both_passes_with_allow_empty() {
 #[test]
 fn empty_because_all_expected_are_intermediate_is_not_a_pass() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "q4a".to_string(),
         score: 20.0,
         entity_type: "digit".to_string(),
@@ -188,6 +192,7 @@ fn actual_only_is_a_real_failure_not_empty() {
         entity_id: "10.0.0.2".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&[], &actual, 0.01, 1.0, EmptyPolicy::Allow);
@@ -200,7 +205,7 @@ fn actual_only_is_a_real_failure_not_empty() {
 #[test]
 fn missing_alert_has_details() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -226,6 +231,7 @@ fn unexpected_alert_has_details() {
         entity_id: "10.0.0.2".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&[], &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -236,7 +242,7 @@ fn unexpected_alert_has_details() {
 #[test]
 fn score_mismatch_has_details() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -254,6 +260,7 @@ fn score_mismatch_has_details() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -265,7 +272,7 @@ fn score_mismatch_has_details() {
 #[test]
 fn test_markdown_report_format() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "brute_force".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -283,6 +290,7 @@ fn test_markdown_report_format() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle: Default::default(),
     }];
 
     let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
@@ -320,7 +328,7 @@ fn test_markdown_pass_report() {
 #[test]
 fn time_mismatch_beyond_tolerance_fails() {
     let expected = vec![OracleAlert {
-        status: Default::default(),
+        lifecycle: Default::default(),
         rule_name: "r1".to_string(),
         score: 85.0,
         entity_type: "ip".to_string(),
@@ -338,6 +346,7 @@ fn time_mismatch_beyond_tolerance_fails() {
         entity_id: "10.0.0.1".to_string(),
         origin: "event".to_string(),
         fired_at: "2024-01-01T00:05:05Z".to_string(), // 5s later
+        lifecycle: Default::default(),
     }];
 
     // With 1s tolerance → mismatch
@@ -364,7 +373,7 @@ fn hot_group_matching_stays_fast_and_correct() {
     const N: usize = 3_000;
     let expected: Vec<OracleAlert> = (0..N)
         .map(|i| OracleAlert {
-            status: Default::default(),
+            lifecycle: Default::default(),
             rule_name: "hot".to_string(),
             score: 1.0,
             entity_type: "digit".to_string(),
@@ -383,6 +392,7 @@ fn hot_group_matching_stays_fast_and_correct() {
             entity_id: "42".to_string(),
             origin: "event".to_string(),
             fired_at: format!("2024-01-01T00:00:{:02}Z", i % 60),
+            lifecycle: Default::default(),
         })
         .collect();
 
@@ -390,4 +400,112 @@ fn hot_group_matching_stays_fast_and_correct() {
     assert_eq!(report.summary.expected_total, N);
     assert_eq!(report.summary.matched, N, "同分布的两侧应逐条配上");
     assert_eq!(report.summary.missing + report.summary.unexpected, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 生命周期 / 值分档字段对拍（expected 有值才断言，缺失则兼容旧 expected）
+// ---------------------------------------------------------------------------
+
+use crate::oracle::OracleLifecycle;
+
+fn expected_alert(lifecycle: OracleLifecycle) -> OracleAlert {
+    OracleAlert {
+        rule_name: "r1".to_string(),
+        score: 85.0,
+        entity_type: "ip".to_string(),
+        entity_id: "10.0.0.1".to_string(),
+        origin: "event".to_string(),
+        lifecycle,
+        emit_time: "2024-01-01T00:05:00Z".to_string(),
+        fields: vec![],
+        intermediate: false,
+    }
+}
+
+fn actual_alert(lifecycle: OracleLifecycle) -> ActualAlert {
+    ActualAlert {
+        rule_name: "r1".to_string(),
+        score: 85.0,
+        entity_type: "ip".to_string(),
+        entity_id: "10.0.0.1".to_string(),
+        origin: "event".to_string(),
+        fired_at: "2024-01-01T00:05:00Z".to_string(),
+        lifecycle,
+    }
+}
+
+#[test]
+fn lifecycle_severity_mismatch_fails() {
+    let expected = vec![expected_alert(OracleLifecycle {
+        status: "firing".to_string(),
+        severity: "warning".to_string(),
+        severity_level: Some(1),
+        ..Default::default()
+    })];
+    let actual = vec![actual_alert(OracleLifecycle {
+        status: "firing".to_string(),
+        severity: "critical".to_string(),
+        severity_level: Some(2),
+        ..Default::default()
+    })];
+
+    let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
+    assert_eq!(report.status, "fail");
+    assert_eq!(report.summary.field_mismatch, 1);
+    assert_eq!(report.mismatch_details[0].reason, "severity");
+}
+
+#[test]
+fn lifecycle_absent_in_expected_is_not_asserted() {
+    // 旧 expected 文件没有生命周期字段 → 不对 actual 做断言（兼容）。
+    let expected = vec![expected_alert(OracleLifecycle::default())];
+    let actual = vec![actual_alert(OracleLifecycle {
+        status: "firing".to_string(),
+        severity: "critical".to_string(),
+        severity_level: Some(2),
+        alert_event: "fire".to_string(),
+        alert_value: Some(95.0),
+        episode_id: "88aca9af337fd9ee".to_string(),
+        ..Default::default()
+    })];
+
+    let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
+    assert_eq!(report.status, "pass");
+    assert_eq!(report.summary.field_mismatch, 0);
+}
+
+#[test]
+fn lifecycle_status_and_value_match_passes() {
+    let lifecycle = OracleLifecycle {
+        status: "firing".to_string(),
+        severity: "critical".to_string(),
+        severity_level: Some(2),
+        prev_severity: "warning".to_string(),
+        alert_event: "escalate".to_string(),
+        alert_value: Some(95.0),
+        episode_id: "88aca9af337fd9ee".to_string(),
+    };
+    let report = verify(
+        &[expected_alert(lifecycle.clone())],
+        &[actual_alert(lifecycle)],
+        0.01,
+        1.0,
+        EmptyPolicy::Deny,
+    );
+    assert_eq!(report.status, "pass");
+}
+
+#[test]
+fn lifecycle_alert_value_missing_on_actual_fails() {
+    let expected = vec![expected_alert(OracleLifecycle {
+        alert_value: Some(95.0),
+        ..Default::default()
+    })];
+    let actual = vec![actual_alert(OracleLifecycle {
+        alert_value: None,
+        ..Default::default()
+    })];
+    let report = verify(&expected, &actual, 0.01, 1.0, EmptyPolicy::Deny);
+    assert_eq!(report.status, "fail");
+    assert_eq!(report.mismatch_details[0].reason, "alert_value");
 }

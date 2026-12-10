@@ -2,6 +2,36 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.18.0-alpha] — 2026-12-10
+
+### Added
+
+- **sink 过滤器：把告警和恢复分到不同 sink**。`[[sink_group.sinks]]` 新增
+  `filter`（filter 表达式文件路径）与 `filter_expect`（默认 `true`）。一条规则产出的
+  `firing` / `resolved` 记录可以在投递层按 `$__wfu_status == chars(firing)` /
+  `chars(resolved)` 分别走进告警事实表与恢复通知，不需要专门再配一条「反向规则」。
+
+  ```toml
+  [[sink_group.sinks]]
+  connect = "file_json"
+  name    = "firing_lane"
+  filter  = "filters/firing.cond"
+  ```
+
+  表达式与 warp-parse 共用同一份实现（`wp-sink-filter`）：`$f <op> <literal>`、
+  `&&` / `||` / 括号、`isset`，字面量 `chars` / `symbol` / `int`(`digit`) /
+  `float` / `ip` / `bool` / `time`。文档：
+  [Sink 配置 §按记录分流](./docs/useage/config/sink.md#按记录分流filter)。
+
+### Changed
+
+- **filter 在 `fields` 投影与 `wf_meta_disable` 之前求值**：被投影裁掉、被
+  `wf_meta_disable` 屏蔽的 `__wfu_*` 字段仍然可以参与判定。
+- **filter 配置错误 = 启动失败**：文件缺失、为空、语法错误都会让启动直接失败，
+  不会静默降级成「投递全部」。唯一例外是走原始字符串投递的 sink，在调用时报错。
+- 引擎依赖同步到 `wp-reactor v2.15.0`（新增传递依赖 `wp-sink-filter 0.1.0` /
+  `wp-condition 0.1.0` / `orion_exp 0.2.0`，均来自 crates.io）。
+
 ## [0.17.1-alpha] — 2026-12-09
 
 ### Changed

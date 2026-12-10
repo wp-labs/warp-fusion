@@ -134,10 +134,104 @@ wf_meta_disable = ["__wfu_rule_*", "__wfu_emit_time"]
 record 前把匹配的 wfusion 元字段标记为 `Ignore`，由 sink 编码阶段跳过输出。
 
 如果 sink 同时配置了 `fields` 投影，执行顺序是先按 `fields` 投影，再应用
-`wf_meta_disable`。因此：
+`wf_meta_disable`。（如果同时还配了 `filter`，它在两者之前求值，见
+[按记录分流](#按记录分流filter) 一节。）因此：
 
 - `fields` 用于选择要输出哪些字段。
 - `wf_meta_disable` 用于在该 sink group 中屏蔽指定 `__wfu_*` 元字段。
+
+## 按记录分流（`filter`）
+
+一条规则只有一个 `yield`，它的 `firing` 与 `resolved` 记录会写进同一个窗口。
+如果要把告警和恢复分开发出去（告警进事实表、恢复走通知），不需要再加一条反向
+规则，在 sink 上配 `filter` 即可：**同一个窗口的记录，按内容决定去哪个 sink**。
+
+```toml
+# sinks/business.d/alert_split.toml
+[sink_group]
+name = "alert_split"
+windows = ["lifecycle_alerts"]
+
+[[sink_group.sinks]]
+connect = "file_json"
+name = "firing_lane"
+filter = "filters/firing.cond"          # 告警事实表
+
+[sink_group.sinks.params]
+file = "alerts_firing.ndjson"
+
+[[sink_group.sinks]]
+connect = "file_json"
+name = "resolved_lane"
+filter = "filters/resolved.cond"        # 恢复通知
+
+[sink_group.sinks.params]
+file = "alerts_resolved.ndjson"
+```
+
+```text
+# filters/firing.cond
+$__wfu_status == chars(firing)
+
+# filters/resolved.cond
+$__wfu_status == chars(resolved)
+```
+
+> **前提**：`__wfu_status` 只有写了 `resolve`（告警生命周期）的规则才会产出。规则
+> 没启用 `resolve` 时记录里没有这个字段，上面两条 filter 会什么都匹配不到，对应
+> sink 会静默为空——按普通字段过滤，或用 `isset($__wfu_status)` 兜底。
+> 同一个记录还会带 `__wfu_episode_id` / `__wfu_episode_start`，`resolved` 额外带
+> `__wfu_episode_end`，可以直接用于下游归并。
+
+| 字段 | 说明 | 默认 |
+|------|------|------|
+| `filter` | 过滤表达式文件的路径。相对路径按工作根目录（`wfusion.toml` 所在目录）解析，也支持绝对路径 | 无（不过滤） |
+| `filter_expect` | 期望的判定结果。`true` = 匹配才投递；`false` = 不匹配才投递 | `true` |
+
+`filter_expect = false` 适合「一个 sink 兜住其余所有情况」的场景，例如「没有
+`__wfu_status` 的普通事件走这里」。
+
+### 表达式
+
+和 warp-parse 共用同一份实现（`wp-sink-filter`），同一个 `.cond` 文件在两个产品上
+判定结果一致。
+
+- 比较：`==` `!=` `>` `>=` `<` `<=`，通配 `=*`
+- 逻辑：`&&`、`||`、括号
+- 存在性：`isset($field)`
+- 字面量：`chars(...)`、`symbol(...)`、`int(...)` / `digit(...)`、`float(...)`、
+  `bool(...)`、`ip(...)`、`time(...)`
+
+`ip_net(...)` 之类的其它 WPL 数据类型**不支持**，会在加载期报错（与 warp-parse 行为
+一致）。`time(...)` 接受 `2026-12-10 09:30:00`、`2026-12-10T09:30:00`、RFC 3339、
+RFC 2822 与 CLF（`06/Aug/2019:00:22:10`）。
+
+### 求值顺序
+
+```text
+规则产出的记录  →  filter  →  fields 投影  →  wf_meta_disable  →  发送
+```
+
+`filter` 在**投影之前**求值，所以：
+
+- 可以按 `__wfu_status` / `__wfu_origin` 这类元字段路由，即使该 sink 的 `fields`
+  并不输出它们；
+- 被 `wf_meta_disable` 屏蔽的字段不会影响判定（与上面的顺序一致，filter 先跑）。
+
+### 失败行为
+
+wfusion 在这件事上选择**启动即失败**，而不是静默降级：
+
+| 情况 | 行为 |
+|------|------|
+| `filter` 指向的文件不存在 / 为空 / 语法错误 / 为空字符串 | 启动失败，错误信息带 sink 名与解析后的路径 |
+| `filter` 配在 `blackhole` / `discard` / `devnull` 这类 payload-blind sink 上 | 启动失败（这类 sink 不物化记录，filter 无从求值） |
+| `filter` 配在走原始字符串投递的 sink 上 | 调用期报错，不静默放行 |
+
+理由是：filter 一旦失效而放行全部记录，恢复通知就会混进告警事实表——这是静默错投，
+比启动失败更难发现。
+
+过滤后一个批次可能为空，此时不会触碰 sink（不会建出空文件）。
 
 ## 基础设施
 

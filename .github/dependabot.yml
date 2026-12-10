@@ -25,6 +25,13 @@ updates:
       - "alpha"
 
     groups:
+      # reactor 的 5 个 crate 必须**同版本**（同一个 git tag 出的）。单独 bump 其中
+      # 几个会出现「两份同名 crate、跨边界类型对不上」——这也是发版时要把 5 个
+      # tag 一起改的原因。合成一个 PR，对齐版本火车。
+      wf-dependencies:
+        patterns:
+          - "wf-*"
+
       # Group wp-labs dependencies together
       wp-dependencies:
         patterns:
@@ -39,6 +46,7 @@ updates:
           - "*"
         exclude-patterns:
           - "wp-*"
+          - "wf-*"
         update-types:
           - "minor"
           - "patch"

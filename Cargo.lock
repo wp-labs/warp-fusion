@@ -5766,7 +5766,7 @@ dependencies = [
 
 [[package]]
 name = "wfadm"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "clap",
  "comfy-table",
@@ -5789,7 +5789,7 @@ dependencies = [
 
 [[package]]
 name = "wfgen"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "arrow",
  "chrono",
@@ -5819,7 +5819,7 @@ dependencies = [
 
 [[package]]
 name = "wfl"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "chrono",
  "clap",
@@ -5838,7 +5838,7 @@ dependencies = [
 
 [[package]]
 name = "wfusion"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "chrono",
  "clap",

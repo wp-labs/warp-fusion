@@ -2,6 +2,30 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.19.0-alpha] — 2026-12-10
+
+### Added
+
+- **运行期阈值：`--threshold-snapshot <file>` / `[runtime] thresholds_snapshot`**。
+  规则里的阈值可以来自外部服务（`let th = to_int(external(...))`，见 `wp-reactor 2.16.0`），
+  这个参数用一份 `{"<service>|<arg>": 数值}` 的 JSON 把全部动态阈值固定住：录制与回放
+  看到同一组值，不再依赖当时 Redis 里的数字。文件缺 key 直接启动失败（不做静默回退）。
+
+  ```json
+  { "wf_rule_threshold|host_disk_busy:WARNING": 82 }
+  ```
+
+  ```bash
+  wfusion batch --config conf/ --threshold-snapshot run.thresholds.json
+  ```
+
+  路径先按当前工作目录转绝对（不受 `runtime_base_dir` 影响）。daemon / batch 都支持。
+- 引擎依赖同步到 `wp-reactor v2.16.0`。
+
+### Notes
+
+- `[runtime] thresholds_refresh` 目前只告警、尚未生效：本版改阈值需重启进程。
+
 ## [0.18.1-alpha] — 2026-12-10
 
 ### Changed

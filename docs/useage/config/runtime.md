@@ -30,6 +30,43 @@ sinks   = "sinks"            # sink 配置目录
 | `rules` | glob | `.wfl` 文件匹配模式 |
 | `sinks` | path | sink 配置目录 |
 
+### 运行期阈值（dynamic thresholds）
+
+规则里的阈值可以来自外部服务（Redis 等），用 `external()` 取值、运营在页面改数字：
+
+```wfl
+rule host_disk_busy {
+    events { s : metrics_events }
+    let th = to_int(external("wf_rule_threshold", "host_disk_busy:WARNING"))
+    match<s.host:5m:fixed> {
+        on event { s.busy_percent | avg >= th; }
+    } -> score(70.0)
+}
+```
+
+约定：
+
+- 动态阈值**必须经规则级 `let` 绑定**，阈值位置不支持内联 `external()`（报错会给改法）；
+- 阈值在启动时取一次，**判定热路径不访问外部服务**；取不到值即启动失败；
+- 与 `resolve` 正交：同一条规则可同时用外置触发线（`>= th`）与外置恢复线（`< lo`）；
+- 目前改阈值需重启进程（`thresholds_refresh` 仅告警，定时刷新在下一版）。
+
+```toml
+[runtime]
+# 用固定值回放：{"<service>|<arg>": 数值}；文件缺 key 直接启动失败
+thresholds_snapshot = "run.thresholds.json"
+```
+
+```bash
+wfusion batch --config conf/ --threshold-snapshot run.thresholds.json
+```
+
+快照键 = `service` + `|` + args（与规则里的 `external("service", "arg")` 一一对应）：
+
+```json
+{ "wf_rule_threshold|host_disk_busy:WARNING": 82 }
+```
+
 ## 规则目录的 `_global.wfl`
 
 当 `[runtime].rules` 指向一组 `.wfl` 文件时，运行时会在规则目录下约定查找

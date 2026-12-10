@@ -91,6 +91,11 @@ enum Commands {
         /// 性能诊断模式配置（--perf-diag conf/perf-diag.toml）；不带 = 全关
         #[arg(long)]
         perf_diag: Option<PathBuf>,
+        /// 运行期阈值快照（JSON：`{"<service>|<arg>": <number>}`）。给出时动态阈值
+        /// 全部从文件取、不访问后端；缺 key 即启动失败（见
+        /// wp-reactor docs/design/dynamic-thresholds.md）。
+        #[arg(long)]
+        threshold_snapshot: Option<PathBuf>,
     },
     /// Start engine in batch mode (replay input files, exit when done)
     Batch {
@@ -104,6 +109,9 @@ enum Commands {
         metrics_listen: Option<String>,
         #[arg(long)]
         perf_diag: Option<PathBuf>,
+        /// 运行期阈值快照（同 daemon：录制/回放同一份值）
+        #[arg(long)]
+        threshold_snapshot: Option<PathBuf>,
     },
     /// Print version or check version requirement
     Version {
@@ -154,6 +162,7 @@ async fn run_cli() -> CliResult<()> {
             metrics_interval,
             metrics_listen,
             perf_diag,
+            threshold_snapshot,
         } => {
             run_engine_command(
                 load,
@@ -162,6 +171,7 @@ async fn run_cli() -> CliResult<()> {
                 metrics_interval,
                 metrics_listen,
                 perf_diag,
+                threshold_snapshot,
             )
             .await?
         }
@@ -171,6 +181,7 @@ async fn run_cli() -> CliResult<()> {
             metrics_interval,
             metrics_listen,
             perf_diag,
+            threshold_snapshot,
         } => {
             run_engine_command(
                 load,
@@ -179,6 +190,7 @@ async fn run_cli() -> CliResult<()> {
                 metrics_interval,
                 metrics_listen,
                 perf_diag,
+                threshold_snapshot,
             )
             .await?
         }

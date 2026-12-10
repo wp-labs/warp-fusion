@@ -120,6 +120,7 @@ pub async fn run_engine_command(
     metrics_interval: Option<String>,
     metrics_listen: Option<String>,
     perf_diag: Option<PathBuf>,
+    threshold_snapshot: Option<PathBuf>,
 ) -> CliResult<()> {
     run_engine_inner(
         load,
@@ -128,11 +129,13 @@ pub async fn run_engine_command(
         metrics_interval,
         metrics_listen,
         perf_diag,
+        threshold_snapshot,
     )
     .await
     .map_err(into_cli_error)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_engine_inner(
     load: ConfigLoadArgs,
     mode: Option<FusionMode>,
@@ -140,6 +143,7 @@ async fn run_engine_inner(
     metrics_interval: Option<String>,
     metrics_listen: Option<String>,
     perf_diag: Option<PathBuf>,
+    threshold_snapshot: Option<PathBuf>,
 ) -> EngineResult<()> {
     let resolved = resolve_config_load(load)?;
     // Build a loader once so we can obtain both the raw config tree (the reload
@@ -167,6 +171,15 @@ async fn run_engine_inner(
     }
     if let Some(listen) = metrics_listen {
         fusion_config.metrics.prometheus_listen = listen;
+    }
+    // 运行期阈值快照：bootstrap 会把配置里的相对路径按 runtime_base_dir 解析，
+    // 而 CLI 参数的语义是“相对当前进程 CWD”，因此在这里先转绝对路径。
+    if let Some(path) = threshold_snapshot {
+        let absolute = path.canonicalize().source_err(
+            EngineReason::Cli,
+            format!("threshold snapshot path '{}'", path.display()),
+        )?;
+        fusion_config.runtime.thresholds_snapshot = Some(absolute.to_string_lossy().into_owned());
     }
     let metrics_enabled = fusion_config.metrics.enabled;
     let metrics_interval = fusion_config.metrics.report_interval;

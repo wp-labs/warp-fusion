@@ -1,21 +1,21 @@
 {
-  "version": "0.18.0-alpha",
+  "version": "0.18.1-alpha",
   "channel": "alpha",
-  "published_at": "2026-12-10T04:12:14Z",
-  "git_ref": "v0.18.0-alpha",
-  "git_commit": "b4e42e1b65e79ecd20ddcef8ed81082d9e95c775",
+  "published_at": "2026-12-10T06:19:22Z",
+  "git_ref": "v0.18.1-alpha",
+  "git_commit": "7ef779e226bf656f071a8141f46d2420e3d403bc",
   "assets": {
     "aarch64-apple-darwin": {
-      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.0-alpha/warp-fusion-v0.18.0-alpha-aarch64-apple-darwin.tar.gz",
-      "sha256": "d21ba0f60a6ddf81982413e5646558cc0e2ddbea96c5eeb67dc47acc7620bb3b"
+      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.1-alpha/warp-fusion-v0.18.1-alpha-aarch64-apple-darwin.tar.gz",
+      "sha256": "a43c7949bd88141b8d1e1429678200be5e656aa902ede15423573c8c819f9cfc"
     },
     "aarch64-unknown-linux-gnu": {
-      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.0-alpha/warp-fusion-v0.18.0-alpha-aarch64-unknown-linux-gnu.tar.gz",
-      "sha256": "e8ef253dbd7be9e1b97e040791d4f1c4947b5b318e54e8b7c693edc4b5833688"
+      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.1-alpha/warp-fusion-v0.18.1-alpha-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "240698cee79abb62ca66aa2abd8feba19b185159eff38effe9e68ed4302afe09"
     },
     "x86_64-unknown-linux-gnu": {
-      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.0-alpha/warp-fusion-v0.18.0-alpha-x86_64-unknown-linux-gnu.tar.gz",
-      "sha256": "0b158577aab6c96bc03cf6a746b02f8a7350f11b4f231fe790844769f8f7e28c"
+      "url": "https://github.com/wp-labs/warp-fusion/releases/download/v0.18.1-alpha/warp-fusion-v0.18.1-alpha-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "90c0e034185aa99739e6cc356e62d63c12fc22757f1b44d5ae2198d546c1ffe4"
     }
   }
 }

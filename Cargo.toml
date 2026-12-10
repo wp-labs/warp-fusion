@@ -33,7 +33,7 @@ wf-project-remote = { path = "crates/wf-project-remote" }
 
 wf-connector-api =  "0.4"
 wp-connectors = { git = "https://github.com/wp-labs/wp-connectors.git", tag = "v0.23.1" }
-wp-core-connectors = "0.11"
+wp-core-connectors = "0.13"
 serde_json = "1.0"
 rayon = "1"
 chrono = { version = "0.4", features = ["serde"] }

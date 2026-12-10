@@ -1992,7 +1992,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "system-configuration",
  "tokio",
  "tower-service",
@@ -3388,7 +3388,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash",
  "rustls",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "thiserror 2.0.20",
  "tokio",
  "tracing",
@@ -3427,7 +3427,7 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -4851,7 +4851,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -5758,7 +5758,7 @@ dependencies = [
  "wp-arrow",
  "wp-connector-api",
  "wp-connector-utils",
- "wp-core-connectors",
+ "wp-core-connectors 0.11.5",
  "wp-knowledge",
  "wp-model-core",
  "wp-sink-filter",
@@ -5783,7 +5783,7 @@ dependencies = [
  "wfgen",
  "wp-connector-api",
  "wp-connectors",
- "wp-core-connectors",
+ "wp-core-connectors 0.13.0",
  "wp-self-update",
 ]
 
@@ -5814,7 +5814,7 @@ dependencies = [
  "winnow",
  "wp-arrow",
  "wp-connector-api",
- "wp-core-connectors",
+ "wp-core-connectors 0.13.0",
 ]
 
 [[package]]
@@ -5863,7 +5863,7 @@ dependencies = [
  "wf-project-remote",
  "wf-runtime",
  "wp-connectors",
- "wp-core-connectors",
+ "wp-core-connectors 0.13.0",
 ]
 
 [[package]]
@@ -5904,7 +5904,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6329,9 +6329,49 @@ dependencies = [
 
 [[package]]
 name = "wp-core-connectors"
-version = "0.11.3"
+version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7952d83cbe4669fc3589c2b8608c64a6c62e6c9d730c15571f8b6833827d617e"
+checksum = "db7267413e5034e34c243c1f3f60e0ec7d62221ed41b6a410ad4d1bbb21caf79"
+dependencies = [
+ "anyhow",
+ "arrow",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "flate2",
+ "glob",
+ "hex",
+ "hostname",
+ "libc",
+ "log",
+ "memchr",
+ "once_cell",
+ "orion-error",
+ "orion_conf",
+ "rustls",
+ "rustls-native-certs",
+ "serde_json",
+ "socket2 0.6.5",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "wf-connector-api",
+ "wp-conf-base",
+ "wp-connector-api",
+ "wp-connector-utils",
+ "wp-data-fmt",
+ "wp-log",
+ "wp-model-core",
+ "zip",
+]
+
+[[package]]
+name = "wp-core-connectors"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c79ac0533e41d380b4d1dfcf8ca55a6fd1b787d437f06979e8b9315e084ab11"
 dependencies = [
  "anyhow",
  "arrow",

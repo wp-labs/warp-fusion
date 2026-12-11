@@ -80,6 +80,49 @@ rule sdm_alert {
   与解释路径逐行注入语义等价；含 `let` 的 match/close 规则暂回落行式求值
   （正确性优先，列式内联为后续优化）。
 
+## 运行期阈值（阈值来自外部服务）
+
+匹配步骤的阈值可以来自外部服务（Redis 等），运营在阈值页改数字、规则不用重发。阈值
+**必须经规则级 `let` 绑定**：
+
+```wfl
+rule host_disk_busy {
+    events { s : metrics_events }
+
+    let hi = to_int(external("wf_rule_threshold", "host_disk_busy:WARNING"))
+    let lo = to_int(external("wf_rule_threshold", "host_disk_busy:WARNING:clear"))
+
+    match<s.host:5m:fixed> {
+        on event { s.busy_percent | avg >= hi; }
+        resolve after 10m { s.busy_percent | avg < lo; }
+        emit once
+    } -> score(70.0)
+    entity(host, s.host)
+    yield lifecycle_alerts ( host = s.host, status = @__wfu_status )
+}
+```
+
+约定：
+
+- 阈值位置**不能内联** `external()`（必须经 `let`，报错会给出改法）；
+- 允许的表达式：字面量、`external(...)`、`to_int` / `to_float`、`+ - * /`、括号。
+  字段引用 / 聚合 / 时间函数**不允许**（阈值不依赖事件本身，且重放要可复现）；
+- **取不到值即启动失败**；判定热路径不访问外部服务（每事件至多一次 atomic load）；
+- 本版改阈值**需重启进程**（定时/触发式刷新在下一版）；
+- `hysteresis` 糖**支持**动态阈值：恢复线就是 `阈值 × (1 ∓ pct%)` 的表达式，无需
+  手写显式 `resolve` 块：
+
+  ```wfl
+  match<s.host:5m:fixed> {
+      on event { s.busy_percent | avg > hi; }
+      resolve after 10m hysteresis 10%   // 恢复线 = hi * 0.9
+      emit once
+  }
+  ```
+
+- 回放 / 对拍用固定值：`--threshold-snapshot <json>`，键 = `<service>|<arg>`、
+  值 = external 的**原始值**（算术仍在表达式里求）。
+
 ## 字符串 helper
 
 WFL 提供几个常用字符串 helper，适合在 `yield` 中生成稳定字段：

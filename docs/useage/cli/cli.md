@@ -24,6 +24,30 @@ wfusion run -c ./wfusion.toml
 | `--metrics-interval` | 指标上报间隔 |
 | `--metrics-listen` | 指标监听地址 |
 
+### `wfusion daemon` / `wfusion batch` — 两种运行模式
+
+| 子命令 | 说明 |
+|------|------|
+| `wfusion daemon` | 常驻监听（TCP 源），信号退出 |
+| `wfusion batch` | 回放文件源，读完自动退出 |
+
+两者参数与 `run` 相同，另有：
+
+| 参数 | 说明 |
+|------|------|
+| `--threshold-snapshot <path>` | 用固定值替换全部动态阈值（键 = `<service>|<arg>`） |
+| `--perf-diag <path>` | 性能诊断配置（哨兵帧 / 门控） |
+
+> **验证 `resolve` 时的两个坑**（`match + resolve` 规则）
+>
+> 1. **EOS 收尾不产 resolved**（“关闭 ≠ 恢复”，B10 取舍）：`batch` / `wfl replay` 读完
+>    文件后会丢弃仍在活动期的 episode，因此“有 firing、0 resolved”是**预期行为**，不是
+>    规则写错。日志里会有一条 `info`：
+>    `alert episodes discarded at EOS/flush (no resolved emitted by design)`。
+> 2. **回落需要连续的回落窗口**：回放数据里要有“命中挤一个桶 + 至少 `ceil(after/window)+1`
+>    个连续回落桶 + 尾窗推水位”。手工裁剪数据很容易少一个桶，表现也是 0 resolved。
+>    建议直接用 wfgen 的 `recover {}` 场景，或保持 daemon 持续数据流验证。
+
 ### `wfusion config` — 配置检查
 
 ```bash

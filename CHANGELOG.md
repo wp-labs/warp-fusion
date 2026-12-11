@@ -2,6 +2,21 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.20.0-alpha] — 2026-12-11
+
+### Changed
+
+- **引擎依赖同步到 `wp-reactor v2.17.0`**，随之生效：
+  - `resolve ... hysteresis 10%` 可以搭配运行期阈值（`let th = to_int(external(...))`），
+    恢复线自动是 `th * 0.9`，不用再手写显式 `resolve` 块；
+  - 修掉一个会把“迟滞”静默变成“提前恢复”的问题：动态恢复线过去会读到**触发线**的值；
+  - `batch` / `wfl replay` 回放 `resolve` 时“有 firing、0 resolved”不再静默：EOS 收尾
+    丢弃活动 episode 的日志升到 `info`，并给出排查指引（关闭 ≠ 恢复，是设计行为）。
+- 用户文档补齐：`rules.md` 新增「运行期阈值」（写法、允许的表达式面、取不到值即启动
+  失败、改阈值需重启、`hysteresis` 用法）；`cli.md` 补 `daemon` / `batch` 子命令与
+  `--threshold-snapshot`，并写清验证 `resolve` 时的两个坑（EOS 不产 resolved、回放
+  数据需要连续回落桶）。
+
 ## [0.19.0-alpha] — 2026-12-10
 
 ### Added

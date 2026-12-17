@@ -263,8 +263,8 @@ async fn run_engine_inner(
         tracing::info!(
             domain = "res",
             interval = %metrics_interval,
-            listen = %metrics_listen,
-            "runtime metrics enabled"
+            prometheus_listen = %metrics_listen,
+            "runtime metrics enabled (prometheus_listen is reserved: no HTTP /metrics listener is started)"
         );
     }
 

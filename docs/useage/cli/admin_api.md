@@ -178,6 +178,45 @@ curl -sS "$ADMIN_URL/admin/v1/runtime/status" \
 | `last_reload_started_at` | 最近一次 reload 开始时间 |
 | `last_reload_finished_at` | 最近一次 reload 结束时间 |
 
+### 查询运行期规则
+
+```bash
+curl -sS "$ADMIN_URL/admin/v1/rules" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Request-Id: rules-001"
+```
+
+响应包含当前运行期生效规则、输入/输出窗口、规则级 `meta { ... }` 元数据、分片数与运行统计摘要：
+
+```json
+{
+  "request_id": "rules-001",
+  "rules": [
+    {
+      "name": "brute_force_then_scan",
+      "kind": "match",
+      "input_windows": ["auth_events"],
+      "output_window": "security_alerts",
+      "yield_version": 2,
+      "meta": {
+        "contract_version": "2",
+        "description": "brute force detection",
+        "mitre": "T1110"
+      },
+      "rule_shards": 1,
+      "stats": {
+        "matches_total": 12,
+        "instances": 3,
+        "memory_bytes": 4096,
+        "emitted_total": 12
+      }
+    }
+  ]
+}
+```
+
+规则热重载成功后，该接口立即反映新的规则集合与 `meta`。`stats` 来自运行时指标采集：`matches_total` / `emitted_total` 为累计值，`instances` / `memory_bytes` 为当前 gauge；未启用 `[metrics]` 时为 0。
+
 ### 本地 reload
 
 本地 reload 重新读取 work root 中的配置和规则，然后调用 runtime reload:

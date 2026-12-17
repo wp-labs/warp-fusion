@@ -186,6 +186,22 @@ mod tests {
     }
 
     #[test]
+    fn init_template_uses_rule_shards_without_deprecated_executor_parallelism() {
+        let dir = temp_dir();
+        init_project(dir.to_str().unwrap(), "test", "rules").expect("init rules");
+        let conf = std::fs::read_to_string(dir.join("conf/wfusion.toml")).expect("read conf");
+        assert!(
+            conf.contains("rule_shards = 1"),
+            "missing rule_shards: {conf}"
+        );
+        assert!(
+            !conf.contains("executor_parallelism"),
+            "deprecated executor_parallelism must not be generated: {conf}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn init_rules_creates_expected_dirs() {
         let dir = temp_dir();
         init_project(dir.to_str().unwrap(), "test", "rules").expect("init rules");

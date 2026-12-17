@@ -23,6 +23,7 @@ use rustls::ServerConfig;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, oneshot};
 use tokio::task::JoinHandle;
@@ -93,6 +94,8 @@ struct AppState {
 #[derive(Debug, Default)]
 struct ReloadState {
     current_request_id: Option<String>,
+    current_reload_reason: Option<String>,
+    current_reload_version: Option<String>,
     last_reload_request_id: Option<String>,
     last_reload_result: Option<&'static str>,
     last_reload_started_at: Option<SystemTime>,
@@ -464,6 +467,9 @@ async fn handle_request(
     let method = req.method().clone();
 
     if !authorized(req.headers(), &state.bearer_token) {
+        if path == "/admin/v1/reloads/model" {
+            audit_reload(&request_id, "", None, "unauthorized");
+        }
         return Ok(json_response(
             StatusCode::UNAUTHORIZED,
             &ErrorResponse {
@@ -479,6 +485,7 @@ async fn handle_request(
         (Method::GET, "/admin/v1/runtime/status") => {
             Ok(status_response(&request_id, remote_addr, &state).await)
         }
+        (Method::GET, "/admin/v1/rules") => Ok(rules_response(&request_id, remote_addr, &state)),
         (Method::POST, "/admin/v1/reloads/model") => {
             Ok(handle_reload(req, request_id, remote_addr, state).await)
         }
@@ -506,6 +513,33 @@ struct RuntimeStatusResponse {
     last_reload_result: Option<&'static str>,
     last_reload_started_at: Option<String>,
     last_reload_finished_at: Option<String>,
+}
+
+#[derive(Serialize)]
+struct RulesResponse {
+    request_id: String,
+    rules: Vec<RuleInfoResponse>,
+}
+
+#[derive(Serialize)]
+struct RuleInfoResponse {
+    name: String,
+    kind: String,
+    input_windows: Vec<String>,
+    output_window: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    yield_version: Option<u32>,
+    meta: std::collections::BTreeMap<String, String>,
+    rule_shards: usize,
+    stats: RuleStatsResponse,
+}
+
+#[derive(Serialize)]
+struct RuleStatsResponse {
+    matches_total: u64,
+    instances: i64,
+    memory_bytes: i64,
+    emitted_total: u64,
 }
 
 #[derive(Serialize)]
@@ -537,6 +571,49 @@ struct ReloadResponse {
     warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+}
+
+/// `GET /admin/v1/rules` — read-only list of the currently loaded runtime
+/// rules, including rule-level `meta` and non-draining stats summary.
+fn rules_response(
+    request_id: &str,
+    remote_addr: SocketAddr,
+    state: &AppState,
+) -> Response<Full<Bytes>> {
+    let rules: Vec<RuleInfoResponse> = state
+        .control
+        .rules()
+        .into_iter()
+        .map(|rule| RuleInfoResponse {
+            name: rule.name,
+            kind: rule.kind,
+            input_windows: rule.input_windows,
+            output_window: rule.output_window,
+            yield_version: rule.yield_version,
+            meta: rule.meta,
+            rule_shards: rule.rule_shards,
+            stats: RuleStatsResponse {
+                matches_total: rule.matches_total,
+                instances: rule.instances,
+                memory_bytes: rule.memory_bytes,
+                emitted_total: rule.emitted_total,
+            },
+        })
+        .collect();
+    tracing::info!(
+        domain = "sys",
+        "admin api rules request_id={} remote={} count={}",
+        request_id,
+        remote_addr,
+        rules.len()
+    );
+    json_response(
+        StatusCode::OK,
+        &RulesResponse {
+            request_id: request_id.to_string(),
+            rules,
+        },
+    )
 }
 
 async fn status_response(
@@ -600,6 +677,7 @@ async fn handle_reload(
     let _reload_guard = match state.reload_gate.try_lock() {
         Ok(guard) => guard,
         Err(_) => {
+            audit_reload(&request_id, "", None, "reload_in_progress");
             return json_response(
                 StatusCode::CONFLICT,
                 &ReloadResponse {
@@ -623,6 +701,7 @@ async fn handle_reload(
         match read_json_body::<ReloadRequest>(req.into_body(), state.max_body_bytes).await {
             Ok(payload) => payload,
             Err(ReadBodyError::TooLarge(limit)) => {
+                audit_reload(&request_id, "", None, "payload_too_large");
                 return json_response(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     &ErrorResponse {
@@ -634,6 +713,7 @@ async fn handle_reload(
                 );
             }
             Err(ReadBodyError::InvalidJson(err)) | Err(ReadBodyError::Read(err)) => {
+                audit_reload(&request_id, "", None, "invalid_request");
                 return json_response(
                     StatusCode::BAD_REQUEST,
                     &ErrorResponse {
@@ -648,6 +728,12 @@ async fn handle_reload(
 
     let reason = reload_req.reason.as_deref().unwrap_or("");
     if !reload_req.update && reload_req.version.is_some() {
+        audit_reload(
+            &request_id,
+            reason,
+            reload_req.version.as_deref(),
+            "invalid_request",
+        );
         return json_response(
             StatusCode::BAD_REQUEST,
             &ErrorResponse {
@@ -659,6 +745,12 @@ async fn handle_reload(
         );
     }
     if !reload_req.update && reload_req.group.as_deref().is_some_and(|g| !g.is_empty()) {
+        audit_reload(
+            &request_id,
+            reason,
+            reload_req.version.as_deref(),
+            "invalid_request",
+        );
         return json_response(
             StatusCode::BAD_REQUEST,
             &ErrorResponse {
@@ -674,6 +766,12 @@ async fn handle_reload(
         Some(raw) => match raw.parse::<RemoteGroup>() {
             Ok(group) => Some(group),
             Err(err) => {
+                audit_reload(
+                    &request_id,
+                    reason,
+                    reload_req.version.as_deref(),
+                    "invalid_request",
+                );
                 return json_response(
                     StatusCode::BAD_REQUEST,
                     &ErrorResponse {
@@ -691,6 +789,12 @@ async fn handle_reload(
         match load_remote_conf(&state.config_source) {
             Ok(remote_conf) => {
                 if !remote_conf.enabled {
+                    audit_reload(
+                        &request_id,
+                        reason,
+                        reload_req.version.as_deref(),
+                        "update_failed",
+                    );
                     return json_response(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         &ErrorResponse {
@@ -704,6 +808,12 @@ async fn handle_reload(
                 }
                 match wf_project_remote::resolve_project_remote_mode(&remote_conf) {
                     Ok(ProjectRemoteMode::Dual { .. }) if update_group.is_none() => {
+                        audit_reload(
+                            &request_id,
+                            reason,
+                            reload_req.version.as_deref(),
+                            "invalid_request",
+                        );
                         return json_response(
                             StatusCode::BAD_REQUEST,
                             &ErrorResponse {
@@ -718,6 +828,12 @@ async fn handle_reload(
                     }
                     Ok(_) => Some(remote_conf),
                     Err(err) => {
+                        audit_reload(
+                            &request_id,
+                            reason,
+                            reload_req.version.as_deref(),
+                            "invalid_request",
+                        );
                         return json_response(
                             StatusCode::BAD_REQUEST,
                             &ErrorResponse {
@@ -731,6 +847,12 @@ async fn handle_reload(
                 }
             }
             Err(err) => {
+                audit_reload(
+                    &request_id,
+                    reason,
+                    reload_req.version.as_deref(),
+                    "update_failed",
+                );
                 return json_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     &ErrorResponse {
@@ -747,6 +869,12 @@ async fn handle_reload(
     };
 
     if state.control.cancel_token().is_cancelled() {
+        audit_reload(
+            &request_id,
+            reason,
+            reload_req.version.as_deref(),
+            "runtime_not_ready",
+        );
         return json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             &ErrorResponse {
@@ -758,6 +886,12 @@ async fn handle_reload(
         );
     }
     if state.reloading.load(Ordering::Relaxed) {
+        audit_reload(
+            &request_id,
+            reason,
+            reload_req.version.as_deref(),
+            "reload_in_progress",
+        );
         return json_response(
             StatusCode::CONFLICT,
             &ReloadResponse {
@@ -788,7 +922,7 @@ async fn handle_reload(
         reason
     );
 
-    mark_reload_started(&state, &request_id).await;
+    mark_reload_started(&state, &request_id, reason, reload_req.version.as_deref()).await;
 
     let src = &state.config_source;
     let lock_guard = match wf_project_remote::acquire_project_remote_lock(&src.work_dir) {
@@ -1031,11 +1165,23 @@ async fn handle_reload(
                     reason.to_string(),
                     reload_ctx,
                 ));
+                audit_reload(
+                    &request_id,
+                    reason,
+                    reload_req.version.as_deref(),
+                    "running",
+                );
                 return running_response(request_id, reload_req.update, update_result.as_ref());
             }
         }
     }
 
+    audit_reload(
+        &request_id,
+        reason,
+        reload_req.version.as_deref(),
+        "running",
+    );
     tokio::spawn(monitor_reload_task(
         task,
         state.clone(),
@@ -1441,10 +1587,17 @@ where
         .map_err(|e| ReadBodyError::InvalidJson(format!("invalid JSON body: {}", e)))
 }
 
-async fn mark_reload_started(state: &AppState, request_id: &str) {
+async fn mark_reload_started(
+    state: &AppState,
+    request_id: &str,
+    reason: &str,
+    version: Option<&str>,
+) {
     state.reloading.store(true, Ordering::Relaxed);
     let mut reload_state = state.reload_state.lock().await;
     reload_state.current_request_id = Some(request_id.to_string());
+    reload_state.current_reload_reason = Some(reason.to_string());
+    reload_state.current_reload_version = version.map(ToOwned::to_owned);
     reload_state.last_reload_request_id = Some(request_id.to_string());
     reload_state.last_reload_started_at = Some(SystemTime::now());
     reload_state.last_reload_finished_at = None;
@@ -1457,9 +1610,30 @@ async fn mark_reload_finished(state: &AppState, request_id: &str, result: &'stat
     if reload_state.current_request_id.as_deref() == Some(request_id) {
         reload_state.current_request_id = None;
     }
+    let reason = reload_state
+        .current_reload_reason
+        .take()
+        .unwrap_or_default();
+    let version = reload_state.current_reload_version.take();
     reload_state.last_reload_request_id = Some(request_id.to_string());
     reload_state.last_reload_result = Some(result);
     reload_state.last_reload_finished_at = Some(SystemTime::now());
+    drop(reload_state);
+    audit_reload(request_id, &reason, version.as_deref(), result);
+}
+
+/// Structured audit record for every reload completion
+/// (`request_id`, `reason`, `version`, `result`).
+fn audit_reload(request_id: &str, reason: &str, version: Option<&str>, result: &str) {
+    tracing::info!(
+        domain = "sys",
+        audit = "admin_api.reload",
+        request_id = %request_id,
+        reason = %reason,
+        version = %version.unwrap_or("(auto)"),
+        result = %result,
+        "admin api reload audit"
+    );
 }
 
 fn read_project_version(work_root: &Path) -> Result<Option<serde_json::Value>, String> {
@@ -1482,7 +1656,17 @@ fn authorized(headers: &hyper::HeaderMap<HeaderValue>, token: &str) -> bool {
     let Some(token_part) = value.strip_prefix("Bearer ") else {
         return false;
     };
-    token_part == token
+    let provided = token_part.as_bytes();
+    let expected = token.as_bytes();
+    // Compare over the longer length with zero padding so both content and
+    // length mismatches flow through the same constant-time path.
+    let mut eq = subtle::Choice::from((provided.len() == expected.len()) as u8);
+    for i in 0..provided.len().max(expected.len()) {
+        let a = provided.get(i).copied().unwrap_or(0);
+        let b = expected.get(i).copied().unwrap_or(0);
+        eq &= a.ct_eq(&b);
+    }
+    bool::from(eq)
 }
 
 fn json_response<T: Serialize>(status: StatusCode, value: &T) -> Response<Full<Bytes>> {

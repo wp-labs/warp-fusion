@@ -64,6 +64,7 @@ fn make_login_schema() -> WindowSchema {
 
 fn make_brute_force_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "brute_force".to_string(),
         binds: vec![BindPlan {
             alias: "fail".to_string(),
@@ -131,6 +132,7 @@ fn make_brute_force_plan() -> RulePlan {
 /// Rule with a filter constraint: success == false
 fn make_auth_fail_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "auth_fail_rule".to_string(),
         binds: vec![BindPlan {
             alias: "auth_fail".to_string(),
@@ -203,6 +205,7 @@ fn make_auth_fail_plan() -> RulePlan {
 /// step1 requires success=false, then step2 requires success=true.
 fn make_bool_chain_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "bool_chain".to_string(),
         binds: vec![BindPlan {
             alias: "evt".to_string(),
@@ -294,6 +297,7 @@ fn make_bool_chain_plan() -> RulePlan {
 
 fn make_distinct_close_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "distinct_close".to_string(),
         binds: vec![BindPlan {
             alias: "evt".to_string(),
@@ -374,6 +378,7 @@ fn make_distinct_close_plan() -> RulePlan {
 
 fn make_chain_attack_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "chain_attack".to_string(),
         binds: vec![
             BindPlan {
@@ -486,6 +491,7 @@ fn make_other_window_plan() -> RulePlan {
 /// 数值比较才能验证 hit 是否真的命中。
 fn make_each_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "each_alert".to_string(),
         binds: vec![BindPlan {
             alias: "evt".to_string(),

@@ -22,7 +22,7 @@ wfusion run -c ./wfusion.toml
 | `--work-dir` | 运行时工作目录 |
 | `--metrics` | 启用运行时指标 |
 | `--metrics-interval` | 指标上报间隔 |
-| `--metrics-listen` | 指标监听地址 |
+| `--metrics-listen` | 保留字段（覆盖 `[metrics] prometheus_listen`；不实际监听 HTTP 端口，仅作兼容/日志回显） |
 
 ### `wfusion daemon` / `wfusion batch` — 两种运行模式
 

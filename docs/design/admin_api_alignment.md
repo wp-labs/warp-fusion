@@ -39,6 +39,14 @@
 - `reloading` / `current_request_id` / `last_reload_*` 由 admin API reload 状态机维护。
 - `project_version` 从 `.run/project_remote_state.json` 读取；dual-repo 模式返回 group versions。
 
+### Rules
+
+`GET /admin/v1/rules`
+
+仅读接口，返回当前运行期生效规则列表：`name` / `kind` / `input_windows` /
+`output_window` / `yield_version` / `meta` / `rule_shards` / `stats`
+（非 draining 统计摘要）。规则热重载成功后立即反映新规则与 `meta`。
+
 ### Reload / Publish
 
 `POST /admin/v1/reloads/model`
@@ -100,12 +108,13 @@
 
 | 项 | 当前实现 |
 |----|----------|
-| bearer token | 所有路由必须带 `Authorization: Bearer <token>` |
+| bearer token | 所有路由必须带 `Authorization: Bearer <token>`；token 比对使用 `subtle` 恒定时间比较 |
 | token 文件权限 | Unix 下拒绝 group/other 权限过宽的 token 文件 |
 | 非 loopback bind | 未启用 TLS 时拒绝非 loopback 地址 |
 | TLS | 支持 rustls + tokio-rustls，ALPN `http/1.1` |
 | auth mode | 仅支持 `bearer_token` |
 | request id | 优先使用 `X-Request-Id`，否则生成 UUID |
+| reload 审计 | reload 完成结果记录结构化审计日志（`request_id` / `reason` / `version` / `result`） |
 | body limit | `admin_api.max_body_bytes`，超限返回 `413` |
 
 ## 实现映射

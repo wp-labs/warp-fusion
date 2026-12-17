@@ -14,6 +14,7 @@ use crate::oracle::run_oracle;
 
 fn make_simple_rule_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "brute_force".to_string(),
         binds: vec![BindPlan {
             alias: "fail".to_string(),

@@ -260,6 +260,7 @@ fn multi_alias_same_window_both_receive_events() {
     // Step 1 uses "a" (count >= 2), step 2 uses "b" (count >= 2).
     // All events come from LoginWindow, so both aliases must receive them.
     let plan = RulePlan {
+        meta: Default::default(),
         name: "multi_bind".to_string(),
         binds: vec![
             BindPlan {

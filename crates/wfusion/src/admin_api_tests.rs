@@ -576,6 +576,10 @@ window security_alerts {
 
 const BRUTE_FORCE_RULE: &str = r#"
 rule brute_force_then_scan {
+  meta {
+    description = "brute force detection"
+    mitre = "T1110"
+  }
   events { fail : auth_events && action == "failed" }
   match<sip:5m> {
     on event { fail | count >= ${FAIL_THRESHOLD:3}; }
@@ -592,6 +596,10 @@ rule brute_force_then_scan {
 /// Same rule, different score — a rule-only change (topology unchanged).
 const BRUTE_FORCE_RULE_V2: &str = r#"
 rule brute_force_then_scan {
+  meta {
+    description = "brute force detection v2"
+    mitre = "T1110"
+  }
   events { fail : auth_events && action == "failed" }
   match<sip:5m> {
     on event { fail | count >= ${FAIL_THRESHOLD:3}; }
@@ -1642,4 +1650,108 @@ async fn wait_for_reload_result(client: &reqwest::Client, base: &str, expected: 
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     panic!("reload result did not become {expected}");
+}
+
+#[tokio::test]
+async fn rules_endpoint_returns_loaded_rules_with_meta_and_request_id() {
+    let (_temp, base, servant) = boot_engine_with_admin(BRUTE_FORCE_RULE).await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // Same authentication gate as the other admin routes.
+    let unauth = client
+        .get(format!("{base}/admin/v1/rules"))
+        .send()
+        .await
+        .expect("send unauth rules request");
+    assert_eq!(unauth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    let resp = client
+        .get(format!("{base}/admin/v1/rules"))
+        .bearer_auth("test-token")
+        .header("X-Request-Id", "rules-req-1")
+        .send()
+        .await
+        .expect("send rules request");
+    assert_eq!(resp.status(), reqwest::StatusCode::OK);
+    let body: serde_json::Value = resp.json().await.expect("parse json");
+    assert_eq!(body["request_id"], "rules-req-1");
+    let rules = body["rules"].as_array().expect("rules array");
+    assert_eq!(rules.len(), 1);
+    let rule = &rules[0];
+    assert_eq!(rule["name"], "brute_force_then_scan");
+    assert_eq!(rule["kind"], "match");
+    assert_eq!(rule["input_windows"], serde_json::json!(["auth_events"]));
+    assert_eq!(rule["output_window"], "security_alerts");
+    assert_eq!(rule["rule_shards"], 1);
+    assert_eq!(rule["meta"]["description"], "brute force detection");
+    assert_eq!(rule["meta"]["mitre"], "T1110");
+    assert!(rule["stats"]["matches_total"].is_u64());
+    assert!(rule["stats"]["emitted_total"].is_u64());
+
+    let auto = client
+        .get(format!("{base}/admin/v1/rules"))
+        .bearer_auth("test-token")
+        .send()
+        .await
+        .expect("send rules request without request id");
+    assert_eq!(auto.status(), reqwest::StatusCode::OK);
+    let auto_body: serde_json::Value = auto.json().await.expect("parse json");
+    assert!(
+        auto_body["request_id"]
+            .as_str()
+            .is_some_and(|v| !v.is_empty()),
+        "request_id should be generated when header is absent"
+    );
+
+    servant.shutdown().await;
+}
+
+#[tokio::test]
+async fn rules_endpoint_reflects_reloaded_rule_meta() {
+    let (temp, base, servant) = boot_engine_with_admin(BRUTE_FORCE_RULE).await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    std::fs::write(
+        temp.path().join("rules/brute_force.wfl"),
+        BRUTE_FORCE_RULE_V2,
+    )
+    .unwrap();
+    let reload = client
+        .post(format!("{base}/admin/v1/reloads/model"))
+        .bearer_auth("test-token")
+        .body(r#"{}"#)
+        .send()
+        .await
+        .expect("post reload");
+    assert_eq!(reload.status(), reqwest::StatusCode::OK);
+
+    let resp = client
+        .get(format!("{base}/admin/v1/rules"))
+        .bearer_auth("test-token")
+        .send()
+        .await
+        .expect("get rules after reload");
+    assert_eq!(resp.status(), reqwest::StatusCode::OK);
+    let body: serde_json::Value = resp.json().await.expect("parse json");
+    assert_eq!(
+        body["rules"][0]["meta"]["description"],
+        "brute force detection v2"
+    );
+
+    servant.shutdown().await;
+}
+
+#[test]
+fn authorized_uses_exact_bearer_token_match() {
+    use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer test-token"));
+    assert!(authorized(&headers, "test-token"));
+    assert!(!authorized(&headers, "test-tokeX"));
+    assert!(!authorized(&headers, "test-token-longer"));
+    assert!(!authorized(&headers, "short"));
+    headers.insert(AUTHORIZATION, HeaderValue::from_static("Basic test-token"));
+    assert!(!authorized(&headers, "test-token"));
+    let empty = HeaderMap::new();
+    assert!(!authorized(&empty, "test-token"));
 }

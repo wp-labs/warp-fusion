@@ -6,6 +6,7 @@ sinks = "topology/sinks"
 windows = "models/schemas/windows.toml"
 
 [runtime]
+# 单条规则的并行分片数（1 = 不分片；高吞吐规则可按需调大）
 rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "models/schemas/*.wfs"

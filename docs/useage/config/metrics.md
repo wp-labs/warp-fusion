@@ -11,7 +11,7 @@ report_interval = "10s"       # 指标采集 & 输出周期
 | `enabled` | bool | `false` | 是否启用指标采集（含 monitor 输出） |
 | `report_interval` | duration | `"100ms"` | 采集 & 输出周期 |
 | `console_output` | bool | `true` | 是否把周期汇总打到日志（`[res]` 域）；关掉只静默 console，采集/输出不受影响 |
-| `prometheus_listen` | string | `"127.0.0.1:9901"` | 预留项（当前仅解析/记录，不实际监听端口） |
+| `prometheus_listen` | string | `"127.0.0.1:9901"` | 保留字段（仅解析/校验，不实际监听 HTTP 端口；启动日志会明确提示未监听，指标经 monitor sink 导出） |
 | `topn` | table | 空 | 预留项（`enabled` / `max` / `queue_capacity`，当前仅校验取值范围） |
 | `monitor` | table | 空 | monitor 输出筛选，见下节 |
 

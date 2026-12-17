@@ -40,6 +40,7 @@ fn make_scan_event(alias: &str, window: &str, sip: &str, dport: u16, ts: &str) -
 #[test]
 fn conv_top_filters_non_qualifying() {
     let plan = RulePlan {
+        meta: Default::default(),
         name: "conv_mixed".to_string(),
         binds: vec![BindPlan {
             alias: "c".to_string(),

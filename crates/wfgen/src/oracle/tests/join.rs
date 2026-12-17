@@ -46,6 +46,7 @@ fn auction_window_schema() -> WindowSchema {
 /// via `b.auction == auction_events.id`, category read off the joined row.
 fn make_join_key_rule_plan() -> RulePlan {
     RulePlan {
+        meta: Default::default(),
         name: "q4_cat".to_string(),
         binds: vec![BindPlan {
             alias: "b".to_string(),

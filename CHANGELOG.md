@@ -2,6 +2,36 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.23.0-alpha] — 2026-12-17
+
+### 新增
+
+- **管理 API 新增只读规则目录 `GET /admin/v1/rules`**：返回当前运行期生效规则的名称、kind、
+  输入/输出窗口、`yield_version`、规则级 `meta { ... }`、`rule_shards` 以及
+  `matches_total` / `instances` / `memory_bytes` / `emitted_total` 运行统计摘要；
+  沿用 Bearer 鉴权与 `X-Request-Id` 回显，规则热重载成功后立即反映新的规则集合与 `meta`。
+
+### 变更
+
+- **引擎升级 `wp-reactor 2.19.0 → 2.20.0`（发布火车）**，同步以下引擎能力：
+  - 规则 `meta { ... }`（如 `description`、`mitre`、`contract_version`）在编译后保留至运行期；
+  - 运行期规则目录查询（`RuntimeControlHandle::rules()`），累计统计不随周期指标 drain；
+  - `prometheus_listen` 仅作保留字段的启动日志与文档说明。
+
+### 修复
+
+- **管理 API 鉴权改为恒定时间比较**：Bearer token 校验不再按字节提前返回，避免时序侧信道；
+  长度不匹配同样走统一的恒定时间路径。
+- **管理 API reload 补齐结构化审计日志**：成功、失败、冲突、参数非法、鉴权失败与进行中
+  等场景均记录 `request_id` / `reason` / `version` / `result`。
+- **明确 `prometheus_listen` / `--metrics-listen` 为保留字段**：启动日志与文档统一说明当前
+  不会监听 HTTP `/metrics` 端口，指标通过 `[metrics.monitor]` sink 导出，避免日志误导。
+
+### 维护
+
+- **`wfadm init` 配置模板**：为 `rule_shards` 补充说明注释，确认不会生成已废弃的
+  `executor_parallelism`。
+
 ## [0.22.0-alpha] — 2026-12-17
 
 ### 新增

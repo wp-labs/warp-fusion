@@ -86,6 +86,7 @@ enum Commands {
         metrics: bool,
         #[arg(long)]
         metrics_interval: Option<String>,
+        /// Reserved metrics listen address (no HTTP /metrics listener is started)
         #[arg(long)]
         metrics_listen: Option<String>,
         /// 性能诊断模式配置（--perf-diag conf/perf-diag.toml）；不带 = 全关
@@ -105,6 +106,7 @@ enum Commands {
         metrics: bool,
         #[arg(long)]
         metrics_interval: Option<String>,
+        /// Reserved metrics listen address (no HTTP /metrics listener is started)
         #[arg(long)]
         metrics_listen: Option<String>,
         #[arg(long)]

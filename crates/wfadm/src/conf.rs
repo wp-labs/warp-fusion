@@ -107,7 +107,7 @@ pub fn run_conf_update_from_repo(
         "wfadm init --repo bootstrap work_root={} requested_version={} repo={}",
         work_root.display(),
         requested_version.unwrap_or("(auto)"),
-        repo_url
+        wf_project_remote::redact_remote_url(repo_url)
     );
     run_conf_update_with_sync(
         &work_root,

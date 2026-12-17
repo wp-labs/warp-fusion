@@ -58,6 +58,38 @@ group 语义:
 
 Dual-repo 模式下，`wfadm conf update` 和 admin API `update=true` 都必须指定 `group`。
 
+### 认证（私有仓库）
+
+私有 HTTP(S) 仓库支持 HTTP Basic Auth：在 `[project_remote]`（或
+`[project_remote.models]` / `[project_remote.infra]`）中配置 `username` 和
+`password`（Gitea access token 可作为 password，`token` 为别名）。两个字段
+均可选，公开/本地仓库不写即可；只写一个会报配置错误。
+
+推荐通过 orion-sec 的 `${SEC_*}` 变量注入，密钥放在受保护的
+`.wfusion/sec_key.toml`（兼容 `.warp_parse/sec_key.toml`，键名不要写
+`SEC_` 前缀）：
+
+```toml
+# conf/wfusion.toml
+[project_remote]
+enabled = true
+repo = "https://gitea.example.com/acme/project.git"
+username = "${SEC_WP_GIT_USER}"
+password = "${SEC_WP_GIT_TOKEN}"
+```
+
+```toml
+# .wfusion/sec_key.toml（不要写 SEC_ 前缀）
+wp_git_user = "ci-user"
+wp_git_token = "replace-me"
+```
+
+- 双仓库模式：顶层凭据由 `models` / `infra` 共用，组级可逐字段覆盖。
+- 未解析的占位符会直接报错，不会把字面 `${SEC_*}` 当 token 发送。
+- 凭据只通过 git2 credential callback 传递，不会写入 `origin` URL、
+  `.git/config`、日志或错误信息；URL 中内嵌的 `user:token@` 会被提取并剥离。
+- `--repo` bootstrap 同样支持 `${SEC_*}` 展开。
+
 ## 状态与辅助文件
 
 | 路径 | 说明 |

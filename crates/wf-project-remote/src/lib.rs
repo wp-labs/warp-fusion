@@ -14,7 +14,7 @@ use std::path::Path;
 use git2::Oid;
 use serde::{Deserialize, Serialize};
 use wf_config::project_remote::{ProjectRemoteConf, RepoGroupConf};
-use wf_config::{ConfigVarContext, FusionConfig};
+use wf_config::{ConfigVarContext, FusionConfig, expand_string};
 
 mod managed;
 mod repo;
@@ -25,8 +25,8 @@ use self::managed::{
     sync_managed_dirs,
 };
 use self::repo::{
-    checkout_commit, fetch_remote_tags, prepare_remote_repo, resolve_default_target,
-    resolve_tag_for_version,
+    checkout_commit, fetch_remote_tags, prepare_remote_repo, redact_repo_url,
+    resolve_default_target, resolve_tag_for_version,
 };
 pub use self::state::{
     acquire_project_remote_lock, capture_project_remote_snapshot_with_group,
@@ -98,6 +98,48 @@ impl std::str::FromStr for RemoteGroup {
             )),
         }
     }
+}
+
+/// HTTP Basic Auth credentials used for clone and fetch.
+/// `Debug` redacts the password so it cannot reach logs or error reports.
+#[derive(Clone)]
+pub(crate) struct RemoteAuth {
+    username: String,
+    password: String,
+}
+
+impl RemoteAuth {
+    pub(crate) fn new(username: impl Into<String>, password: impl Into<String>) -> Self {
+        Self {
+            username: username.into(),
+            password: password.into(),
+        }
+    }
+
+    pub(crate) fn username(&self) -> &str {
+        &self.username
+    }
+
+    pub(crate) fn password(&self) -> &str {
+        &self.password
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.username.is_empty() && self.password.is_empty()
+    }
+}
+
+impl std::fmt::Debug for RemoteAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteAuth")
+            .field("username", &self.username)
+            .field("password", &redact_secret(&self.password))
+            .finish()
+    }
+}
+
+pub(crate) fn redact_secret(value: &str) -> &'static str {
+    if value.is_empty() { "" } else { "<redacted>" }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,13 +216,17 @@ pub fn sync_project_remote<P: AsRef<Path>>(
     }
     let mode = resolve_project_remote_mode(remote_conf)?;
     match mode {
-        ProjectRemoteMode::Single { repo, init_version } => sync_project_remote_with_repo_inner(
-            work_root,
-            &repo,
-            requested_version,
-            Some(init_version.as_str()),
-            None,
-        ),
+        ProjectRemoteMode::Single { repo, init_version } => {
+            let auth = build_credentials(&remote_conf.username, &remote_conf.password)?;
+            sync_project_remote_with_repo_inner(
+                work_root,
+                &repo,
+                requested_version,
+                Some(init_version.as_str()),
+                None,
+                auth.as_ref(),
+            )
+        }
         ProjectRemoteMode::Dual { .. } => Err(project_remote_dual_requires_group_err()),
     }
 }
@@ -205,12 +251,14 @@ pub fn sync_project_remote_group<P: AsRef<Path>>(
                 RemoteGroup::Models => &models,
                 RemoteGroup::Infra => &infra,
             };
+            let auth = group_credentials(remote_conf, group_conf)?;
             sync_project_remote_with_repo_inner(
                 work_root,
                 &group_conf.repo,
                 requested_version,
                 Some(group_conf.init_version.as_str()),
                 Some(group),
+                auth.as_ref(),
             )
         }
         ProjectRemoteMode::Single { .. } => Err(project_remote_single_no_group_err()),
@@ -218,16 +266,37 @@ pub fn sync_project_remote_group<P: AsRef<Path>>(
 }
 
 /// Sync from an explicit repo URL (not from config) — used by `init --repo`.
+/// Expands `${VAR}` / `${SEC_VAR}` placeholders from the process environment
+/// and the orion-sec dictionary.
 pub fn sync_project_remote_from_repo<P: AsRef<Path>>(
     work_root: P,
     repo_url: &str,
     requested_version: Option<&str>,
 ) -> Result<ProjectRemoteUpdateResult, String> {
+    let ctx = ConfigVarContext::new();
+    sync_project_remote_from_repo_with_context(work_root, repo_url, requested_version, &ctx)
+}
+
+/// Like [`sync_project_remote_from_repo`] but expands placeholders with the
+/// supplied variable context.
+pub fn sync_project_remote_from_repo_with_context<P: AsRef<Path>>(
+    work_root: P,
+    repo_url: &str,
+    requested_version: Option<&str>,
+    ctx: &ConfigVarContext,
+) -> Result<ProjectRemoteUpdateResult, String> {
     let work_root = work_root.as_ref();
+    let repo_url = expand_string(repo_url, ctx)
+        .map_err(|e| format!("expand project_remote repo URL failed: {e}"))?;
     if repo_url.trim().is_empty() {
         return Err(project_remote_repo_required_err());
     }
-    sync_project_remote_with_repo_inner(work_root, repo_url, requested_version, None, None)
+    sync_project_remote_with_repo_inner(work_root, &repo_url, requested_version, None, None, None)
+}
+
+/// Redact HTTP(S) credentials embedded in a remote URL for logs and errors.
+pub fn redact_remote_url(repo_url: &str) -> String {
+    redact_repo_url(repo_url)
 }
 
 /// Validate that `conf/wfusion.toml` under `work_root` loads as a fusion
@@ -445,6 +514,7 @@ fn sync_project_remote_with_repo_inner(
     requested_version: Option<&str>,
     init_version: Option<&str>,
     group: Option<RemoteGroup>,
+    auth: Option<&RemoteAuth>,
 ) -> Result<ProjectRemoteUpdateResult, String> {
     let dirs = managed_dirs_for(group);
     let group_label = group.map(|g| match g {
@@ -453,16 +523,17 @@ fn sync_project_remote_with_repo_inner(
     });
     tracing::info!(
         domain = "sys",
-        "project remote sync start work_root={} requested_version={} repo={} group={}",
+        "project remote sync start work_root={} requested_version={} repo={} group={} auth={}",
         work_root.display(),
         requested_version.unwrap_or("(auto)"),
-        repo_url,
-        group_label.unwrap_or("-")
+        redact_repo_url(repo_url),
+        group_label.unwrap_or("-"),
+        if auth.is_some() { "basic" } else { "none" }
     );
 
     let remote_root = work_root.join(remote_cache_path_for(group));
-    let repo = prepare_remote_repo(&remote_root, repo_url)?;
-    fetch_remote_tags(&repo, repo_url)?;
+    let repo = prepare_remote_repo(&remote_root, repo_url, auth)?;
+    fetch_remote_tags(&repo, repo_url, auth)?;
 
     let previous_state = load_state(work_root)?;
     let resolved = match requested_version {
@@ -612,6 +683,68 @@ fn rollback_partial_update(
 
 fn oid_to_string(oid: Oid) -> String {
     oid.to_string()
+}
+
+// ── Credentials ──────────────────────────────────────────────────────
+
+fn build_credentials(username: &str, password: &str) -> Result<Option<RemoteAuth>, String> {
+    validate_credentials(username, password)?;
+    match (username.is_empty(), password.is_empty()) {
+        // Both omitted/empty: public or local remote, no authentication.
+        (true, true) => Ok(None),
+        (false, false) => Ok(Some(RemoteAuth::new(username, password))),
+        _ => Err(project_remote_credentials_incomplete_err()),
+    }
+}
+
+/// Reject credentials that still contain an unresolved `${...}` placeholder.
+/// Shared with the URL-embedded credential path.
+pub(crate) fn validate_credentials(username: &str, password: &str) -> Result<(), String> {
+    for (field, value) in [("username", username), ("password", password)] {
+        if let Some(placeholder) = unresolved_placeholder(value) {
+            return Err(project_remote_credentials_unresolved_err(
+                field,
+                placeholder,
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn unresolved_placeholder(value: &str) -> Option<&str> {
+    let start = value.find("${")?;
+    let end = value[start..].find('}')?;
+    Some(&value[start..start + end + 1])
+}
+
+fn project_remote_credentials_unresolved_err(field: &str, placeholder: &str) -> String {
+    format!(
+        "project_remote.{field} references undefined variable {placeholder}; set it in .wfusion/sec_key.toml (or .warp_parse/sec_key.toml), or omit username/password for public repositories"
+    )
+}
+
+fn project_remote_credentials_incomplete_err() -> String {
+    "project_remote credentials are incomplete: username and password must be set together"
+        .to_string()
+}
+
+/// Resolve credentials for a group, falling back to the shared top-level
+/// credentials field by field.
+fn group_credentials(
+    remote_conf: &ProjectRemoteConf,
+    group_conf: &RepoGroupConf,
+) -> Result<Option<RemoteAuth>, String> {
+    let username = if group_conf.username.is_empty() {
+        remote_conf.username.as_str()
+    } else {
+        group_conf.username.as_str()
+    };
+    let password = if group_conf.password.is_empty() {
+        remote_conf.password.as_str()
+    } else {
+        group_conf.password.as_str()
+    };
+    build_credentials(username, password)
 }
 
 // ── Error constructors (String, not wparse's RunError) ───────────────

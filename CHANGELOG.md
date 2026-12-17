@@ -2,6 +2,25 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.21.0-alpha] — 2026-12-17
+
+### 新增
+
+- **`project_remote` 支持私有仓库认证**：`[project_remote]` 可配置 `username` 与
+  `password`（Gitea access token 可作为 password，`token` 为别名）；双仓库模式下
+  `models` / `infra` 组可用同名配置逐字段覆盖。公开或本地仓库不配置即可；
+  只写一个会报配置错误。
+- **凭据可用 `${SEC_*}` 变量注入**：密钥放在受保护的 `.wfusion/sec_key.toml`
+  （兼容 `.warp_parse/sec_key.toml`，键名不写 `SEC_` 前缀）。HTTP(S) URL 内嵌的
+  `user:token@` 也会被提取并剥离。凭据不会写入 `.git/config`、日志或错误信息；
+  未解析的占位符会直接报错，不会把字面量当 token 发送。
+- `wfadm init --repo` / `wfadm conf update` 同步支持上述私仓认证与 `${SEC_*}` 展开。
+
+### Changed
+
+- **引擎升级 `wp-reactor 2.17.1 → 2.18.0`（发布火车）**：同步
+  `project_remote` 认证所需的配置字段与 sec 字典加载能力。
+
 ## [0.20.1-alpha] — 2026-12-12
 
 ### 维护

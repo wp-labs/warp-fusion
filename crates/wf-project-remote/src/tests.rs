@@ -8,6 +8,109 @@ use std::fs;
 use tempfile::tempdir;
 
 #[test]
+fn build_credentials_omitted_fields_mean_no_auth() {
+    assert!(build_credentials("", "").expect("no auth").is_none());
+}
+
+#[test]
+fn build_credentials_require_both_and_reject_unresolved_placeholders() {
+    assert!(build_credentials("user", "").is_err());
+    assert!(build_credentials("", "token").is_err());
+
+    let err = build_credentials("${SEC_MISSING_USER}", "token").expect_err("must fail");
+    assert!(err.contains("SEC_MISSING_USER"), "got: {err}");
+    let err = build_credentials("user", "${SEC_MISSING_TOKEN}").expect_err("must fail");
+    assert!(err.contains("SEC_MISSING_TOKEN"), "got: {err}");
+}
+
+#[test]
+fn group_credentials_override_field_by_field() {
+    let remote = ProjectRemoteConf {
+        username: "shared-user".to_string(),
+        password: "shared-token".to_string(),
+        ..Default::default()
+    };
+
+    let inherited = RepoGroupConf::default();
+    let auth = group_credentials(&remote, &inherited)
+        .expect("inherit shared")
+        .expect("shared auth");
+    assert_eq!(auth.username(), "shared-user");
+    assert_eq!(auth.password(), "shared-token");
+
+    let username_only = RepoGroupConf {
+        username: "group-user".to_string(),
+        ..Default::default()
+    };
+    let auth = group_credentials(&remote, &username_only)
+        .expect("username override")
+        .expect("auth");
+    assert_eq!(auth.username(), "group-user");
+    assert_eq!(auth.password(), "shared-token");
+
+    let password_only = RepoGroupConf {
+        password: "group-token".to_string(),
+        ..Default::default()
+    };
+    let auth = group_credentials(&remote, &password_only)
+        .expect("password override")
+        .expect("auth");
+    assert_eq!(auth.username(), "shared-user");
+    assert_eq!(auth.password(), "group-token");
+
+    let unresolved = RepoGroupConf {
+        username: "${SEC_MISSING_USER}".to_string(),
+        password: "group-token".to_string(),
+        ..Default::default()
+    };
+    let err = group_credentials(&remote, &unresolved).expect_err("must fail");
+    assert!(err.contains("SEC_MISSING_USER"), "got: {err}");
+}
+
+#[test]
+fn remote_auth_debug_redacts_password() {
+    let auth = RemoteAuth::new("git-user", "s3cret-token");
+    let debug = format!("{auth:?}");
+    assert!(
+        !debug.contains("s3cret-token"),
+        "debug leaked password: {debug}"
+    );
+    assert!(debug.contains("<redacted>"), "debug should redact: {debug}");
+}
+
+#[test]
+fn sync_remote_with_configured_credentials_still_works_for_local_repo() {
+    let fixture = create_remote_fixture_without_tags();
+    let work_root = create_work_root(&fixture);
+    create_empty_managed_dirs(work_root.path());
+    let mut conf = single_conf(fixture.repo_url(), "");
+    conf.username = "git-user".to_string();
+    conf.password = "s3cret-token".to_string();
+
+    let result = sync_project_remote(work_root.path(), &conf, None).expect("sync with credentials");
+    assert!(result.resolved_tag.starts_with("HEAD@"));
+}
+
+#[test]
+fn sync_from_repo_expands_sec_placeholder_in_url() {
+    let fixture = create_remote_fixture_without_tags();
+    let work_root = create_work_root(&fixture);
+    create_empty_managed_dirs(work_root.path());
+
+    let mut explicit = std::collections::HashMap::new();
+    explicit.insert("SEC_TEST_REPO".to_string(), fixture.repo_url().to_string());
+    let ctx = ConfigVarContext::from_explicit_vars(explicit);
+    let result = sync_project_remote_from_repo_with_context(
+        work_root.path(),
+        "${SEC_TEST_REPO}",
+        None,
+        &ctx,
+    )
+    .expect("sync from SEC repo url");
+    assert!(result.resolved_tag.starts_with("HEAD@"));
+}
+
+#[test]
 fn sync_project_remote_updates_to_requested_version_and_persists_state() {
     let fixture = create_remote_fixture();
     let work_root = create_work_root(&fixture);

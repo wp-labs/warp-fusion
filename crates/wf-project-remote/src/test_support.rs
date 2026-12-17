@@ -79,6 +79,8 @@ pub fn single_conf(repo_url: &str, init_version: &str) -> ProjectRemoteConf {
         enabled: true,
         repo: repo_url.to_string(),
         init_version: init_version.to_string(),
+        username: String::new(),
+        password: String::new(),
         models: None,
         infra: None,
     }
@@ -90,13 +92,19 @@ pub fn dual_conf(models_repo_url: &str, infra_repo_url: &str) -> ProjectRemoteCo
         enabled: true,
         repo: String::new(),
         init_version: String::new(),
+        username: String::new(),
+        password: String::new(),
         models: Some(RepoGroupConf {
             repo: models_repo_url.to_string(),
             init_version: "1.4.2".to_string(),
+            username: String::new(),
+            password: String::new(),
         }),
         infra: Some(RepoGroupConf {
             repo: infra_repo_url.to_string(),
             init_version: "1.0.0".to_string(),
+            username: String::new(),
+            password: String::new(),
         }),
     }
 }

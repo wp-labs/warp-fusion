@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake libssl-dev
+          sudo apt-get install -y --no-install-recommends cmake libssl-dev pkg-config libsasl2-dev
 
       - name: Cargo build
         env:

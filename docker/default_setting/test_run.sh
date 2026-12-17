@@ -8,7 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"  # cd to project root/
 
 DURATION="${1:-${DURATION:-5m}}"
 INTERVAL="${INTERVAL:-5}"
-RATE_SLEEP="${RATE_SLEEP:-200}"
+RATE="${RATE:-0}"
 
 duration_to_seconds() {
     local value="$1"
@@ -34,7 +34,7 @@ fi
 echo "============================================"
 echo "  wf-rules tcp integration: wfgen stream → wfusion"
 echo "============================================"
-echo "  duration=$DURATION (${DURATION_SECONDS}s), interval=${INTERVAL}s, rate_sleep=${RATE_SLEEP}ms"
+echo "  duration=$DURATION (${DURATION_SECONDS}s), interval=${INTERVAL}s, rate=${RATE} (0 = scenario gen)"
 echo "============================================"
 
 cleanup() {
@@ -93,7 +93,7 @@ wfgen stream \
     "${WFL_ARGS[@]}" \
     --addr 127.0.0.1:9800 \
     --interval "$INTERVAL" \
-    --rate-sleep "$RATE_SLEEP" >data/logs/wfgen.log 2>&1 &
+    --rate "$RATE" >data/logs/wfgen.log 2>&1 &
 WFGEN_PID=$!
 
 elapsed=0

@@ -202,6 +202,22 @@ mod tests {
     }
 
     #[test]
+    fn init_test_run_uses_current_wfgen_rate_flag() {
+        let dir = temp_dir();
+        init_project(dir.to_str().unwrap(), "test", "normal").expect("init normal");
+        let script = std::fs::read_to_string(dir.join("test_run.sh")).expect("read test_run.sh");
+        assert!(
+            script.contains("--rate \"$RATE\""),
+            "test_run.sh should use wfgen stream --rate: {script}"
+        );
+        assert!(
+            !script.contains("--rate-sleep"),
+            "removed wfgen stream --rate-sleep must not be generated: {script}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn init_rules_creates_expected_dirs() {
         let dir = temp_dir();
         init_project(dir.to_str().unwrap(), "test", "rules").expect("init rules");

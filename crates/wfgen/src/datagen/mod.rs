@@ -17,9 +17,9 @@ use wf_lang::plan::RulePlan;
 
 use crate::error::{self, WfgenReason, WfgenResult};
 use crate::wfg_ast::{EntityDistStmt, WfgFile};
-use inject_gen::generate_inject_events;
 use inject_gen::{InjectEntityKey, UnassertedEntities};
 use inject_gen::{InjectGenResult, WithoutGuard};
+use inject_gen::{InjectSlice, generate_inject_events_with_slice};
 use replay_gen::generate_replay_events;
 use stream_gen::{EntityPool, GenEvent, ReservedKeyBands, generate_stream_events};
 
@@ -42,6 +42,17 @@ pub fn generate(
     wfg: &WfgFile,
     schemas: &[WindowSchema],
     rule_plans: &[RulePlan],
+) -> WfgenResult<GenResult> {
+    generate_with_inject_slice(wfg, schemas, rule_plans, None)
+}
+
+/// 同 [`generate`]，但可按 `wfgen stream` 的事件时间切片生成注入事件
+/// （`inject_slice = None` 等价于完整场景生成）。
+pub fn generate_with_inject_slice(
+    wfg: &WfgFile,
+    schemas: &[WindowSchema],
+    rule_plans: &[RulePlan],
+    inject_slice: Option<&InjectSlice>,
 ) -> WfgenResult<GenResult> {
     let scenario = &wfg.scenario;
 
@@ -87,7 +98,15 @@ pub fn generate(
             unasserted_entities,
             reserved_bands,
             without_guards: guards,
-        } = generate_inject_events(wfg, rule_plans, schemas, &start, &duration, &mut rng)?;
+        } = generate_inject_events_with_slice(
+            wfg,
+            rule_plans,
+            schemas,
+            &start,
+            &duration,
+            &mut rng,
+            inject_slice,
+        )?;
         inject_entities = entity_keys;
         unasserted_inject_entities = unasserted_entities;
         reserved_keys = reserved_bands;

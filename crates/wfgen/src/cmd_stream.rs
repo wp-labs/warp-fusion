@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, SecondsFormat, Utc};
 use orion_error::conversion::SourceErr;
 
-use crate::datagen::generate;
+use crate::datagen::generate_with_inject_slice;
+use crate::datagen::inject_gen::InjectSlice;
 use crate::error::{self, WfgenReason, WfgenResult};
 use crate::loader::load_from_uses;
 use crate::wfg_ast::WfgFile;
@@ -178,6 +179,7 @@ pub async fn run(opts: Args) -> WfgenResult<()> {
                     )
                 })?;
         let base_seed = scenario.wfg.scenario.seed;
+        let full_duration = scenario.wfg.scenario.time_clause.duration;
 
         let phase_start = Instant::now();
         let mut phase_events: u64 = 0;
@@ -220,8 +222,23 @@ pub async fn run(opts: Args) -> WfgenResult<()> {
             // Start the slice timer before generate() so generation time is counted
             // inside the slice budget — the send pacing below then makes each slice
             // span ~slice_secs of wall time end to end (generate + send).
+            // 注入用例的实体按完整场景时长比例切分到本 slice（避免每个 slice
+            // 都重发全部 hit/miss 实体，把 2h 场景放大成 slices × 全量）。
+            let inject_slice = InjectSlice {
+                offset: Duration::from_nanos(
+                    u64::try_from(cursor_nanos.max(0)).unwrap_or(u64::MAX),
+                ),
+                len: Duration::from_nanos(slice_nanos),
+                total: full_duration,
+            };
+
             let batch_start = Instant::now();
-            let result = generate(&wfg, &schemas, &scenario.rule_plans)?;
+            let result = generate_with_inject_slice(
+                &wfg,
+                &schemas,
+                &scenario.rule_plans,
+                Some(&inject_slice),
+            )?;
             let event_count = result.events.len() as u64;
 
             let mut gen_frames = 0u64;

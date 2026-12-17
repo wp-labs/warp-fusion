@@ -1,5 +1,5 @@
 [[connectors]]
-allow_override = ["addr", "port", "framing", "tcp_recv_bytes", "instances", "data_format"]
+allow_override = ["addr", "port", "framing", "tcp_recv_bytes", "instances", "data_format", "tls", "compression", "encryption"]
 id = "tcp_src"
 type = "tcp"
 

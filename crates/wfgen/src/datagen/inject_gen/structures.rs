@@ -193,6 +193,12 @@ impl InjectEntities {
         self.next_entity_id
     }
 
+    /// 把实体 id 游标对到指定位置（流式切片按全局实体段生成子集时用：段间仍按
+    /// 原始全量实体数排布，避免下一用例的 id 段被切片长度挤歪）。
+    pub(super) fn set_next_entity_base(&mut self, base: u64) {
+        self.next_entity_id = base;
+    }
+
     /// 记录一个注入实体。
     ///
     /// `entity_id` 是该实体在场景键空间里的 id（`>= base`），`index` 是用例内

@@ -1,5 +1,5 @@
 [[connectors]]
-allow_override = ["addr", "port", "framing", "protocol"]
+allow_override = ["addr", "port", "framing", "protocol", "max_connection_age_secs", "tls", "compression", "encryption"]
 id = "tcp_sink"
 type = "tcp"
 

@@ -471,3 +471,125 @@ scenario inject_det<seed=42> {
         assert_eq!(e1.fields, e2.fields);
     }
 }
+
+/// `wfgen stream` 按事件时间切片时，注入实体按完整场景时长比例落在各 slice 内；
+/// 相邻 slice 的实体段不重叠、不重复，整体合计等于完整场景的实体数。
+#[test]
+fn inject_slice_partitions_entities_and_keeps_events_inside_slice() {
+    use crate::datagen::generate_with_inject_slice;
+    use crate::datagen::inject_gen::InjectSlice;
+
+    let input = r#"
+#[duration=10s]
+scenario inject_slice<seed=42> {
+    background {
+        stream LoginWindow gen 1/s
+    }
+    inject {
+        hit<src_ip: 10> for auth_fail_rule LoginWindow {
+            use(success=false) x 5
+        }
+    }
+}
+"#;
+    let wfg = parse_wfg(input).unwrap();
+    let schemas = vec![make_login_schema()];
+    let plans = vec![make_auth_fail_plan()];
+    let start: chrono::DateTime<chrono::Utc> = wfg.scenario.time_clause.start.parse().unwrap();
+    let total = wfg.scenario.time_clause.duration;
+
+    let run_slice = |offset_secs: i64| {
+        let mut sliced = wfg.clone();
+        sliced.scenario.time_clause.duration = Duration::from_secs(5);
+        sliced.scenario.total = 5;
+        sliced.scenario.time_clause.start = (start + chrono::Duration::seconds(offset_secs))
+            .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+        let slice = InjectSlice {
+            offset: Duration::from_secs(offset_secs as u64),
+            len: Duration::from_secs(5),
+            total,
+        };
+        let result = generate_with_inject_slice(&sliced, &schemas, &plans, Some(&slice)).unwrap();
+        let values: std::collections::HashSet<String> = result
+            .inject_entities
+            .iter()
+            .filter_map(|e| e.value.as_str().map(str::to_string))
+            .collect();
+        (result, values)
+    };
+
+    let (left, left_values) = run_slice(0);
+    let (right, right_values) = run_slice(5);
+
+    assert_eq!(left_values.len(), 5, "前 5s 应分到 5 个 hit 实体");
+    assert_eq!(right_values.len(), 5, "后 5s 应分到 5 个 hit 实体");
+    assert!(
+        left_values.is_disjoint(&right_values),
+        "相邻 slice 的注入实体不能重复：{:?}",
+        left_values.intersection(&right_values).collect::<Vec<_>>()
+    );
+
+    for (result, values) in [(&left, &left_values), (&right, &right_values)] {
+        let injected: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| {
+                e.fields
+                    .get("src_ip")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|v| values.contains(v))
+            })
+            .collect();
+        assert_eq!(
+            injected.len(),
+            5 * 5,
+            "每个 slice 的注入事件应为 5 实体 × 5 条"
+        );
+        let slice_start = if std::ptr::eq(result, &left) {
+            start
+        } else {
+            start + chrono::Duration::seconds(5)
+        };
+        let slice_end = slice_start + chrono::Duration::seconds(5);
+        assert!(
+            injected
+                .iter()
+                .all(|e| e.timestamp >= slice_start && e.timestamp <= slice_end),
+            "切片生成的事件时间必须留在本 slice 内"
+        );
+    }
+
+    let full = generate(&wfg, &schemas, &plans).unwrap();
+    let all_values: std::collections::HashSet<String> = full
+        .inject_entities
+        .iter()
+        .filter_map(|e| e.value.as_str().map(str::to_string))
+        .collect();
+    let merged: std::collections::HashSet<String> =
+        left_values.union(&right_values).cloned().collect();
+    assert_eq!(merged, all_values, "两个 slice 的实体并集应等于完整场景");
+}
+
+#[test]
+fn inject_slice_entity_ranges_partition_without_loss_or_overlap() {
+    use crate::datagen::inject_gen::InjectSlice;
+    let total = Duration::from_secs(9);
+    let mut ranges = Vec::new();
+    for sec in 0..9 {
+        let slice = InjectSlice {
+            offset: Duration::from_secs(sec),
+            len: Duration::from_secs(1),
+            total,
+        };
+        ranges.push(slice.entity_range(7));
+    }
+    let mut covered = 0u64;
+    let mut prev_end = 0u64;
+    for (start, len) in ranges {
+        assert_eq!(start, prev_end, "slice ranges must be contiguous");
+        covered += len;
+        prev_end = start + len;
+    }
+    assert_eq!(covered, 7, "all entities must be covered exactly once");
+    assert_eq!(prev_end, 7);
+}

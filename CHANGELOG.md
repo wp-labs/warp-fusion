@@ -2,6 +2,25 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.24.1-alpha] — 2026-12-18
+
+### 修复
+
+- **`wfgen stream` 注入场景不再每个 slice 重发全部实体**：`inject` 的 hit / near_miss /
+  miss 实体按完整场景时长比例切分到各事件时间 slice（实体 id 保持全局分段、跨 slice
+  不重复，事件时间收在 slice 内），持续注入速率回到场景声明值；修复 2h 场景在 10s 内
+  被放大成数百万告警的问题。
+- **`wfadm init` 生成的 `test_run.sh` 适配当前 `wfgen stream` 参数**：已移除的
+  `--rate-sleep` 改为 `--rate`（默认 0 = 使用场景声明速率），修复初始化项目后 TCP
+  daemon 联调直接报未知参数的问题。
+
+### 维护
+
+- `docker/default_setting` 同步 `wfadm init` 最新模板（`test_run.sh` 参数与 TCP
+  sink/source connector 新字段）。
+- `examples/wp-pipeline/*/wparse/conf/wparse.toml` 移除旧 `[admin_api.auth] mode`
+  字段，兼容 `wparse 0.42.1` 的严格配置校验。
+
 ## [0.24.0-alpha] — 2026-12-17
 
 ### 新增

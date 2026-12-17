@@ -1,0 +1,10 @@
+[[connectors]]
+allow_override = ["addr", "port", "fmt", "send_buffer_size", "protocol"]
+id = "udp_sink"
+type = "udp"
+
+[connectors.params]
+addr = "127.0.0.1"
+fmt = "raw"
+port = 514
+send_buffer_size = 65536

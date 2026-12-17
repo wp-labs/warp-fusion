@@ -84,6 +84,38 @@ roll_compress = "gzip"
 - 在 `[sink_group.sinks.params]` 里覆盖这些参数时，connector 的 `allow_override`
   必须包含对应字段（内置 `file_*_sink` 定义已包含 `max_size` / `max_rolls` / `roll_compress`）。
 
+## UDP sink
+
+`kind = "udp"` 由 `wp-core-connectors` 提供，每条记录发送一个独立 UDP datagram（无 framing / TLS / 重连）。
+与 `tcp` / `syslog` / `file` 一样，记录元数据 `oml_name` 会追加为 `wp_oml_name` 字段。
+
+```toml
+# sinks/connectors/sink.d/10-udp_sink.toml
+[[connectors]]
+id = "udp_sink"
+type = "udp"
+allow_override = ["addr", "port", "fmt", "send_buffer_size"]
+
+[connectors.params]
+addr = "127.0.0.1"
+port = 514
+fmt = "raw"
+send_buffer_size = 65536
+```
+
+| 参数 | 说明 | 默认 |
+|------|------|------|
+| `addr` | 目标地址，支持 IPv4/IPv6 字面量与域名（内置 `udp_sink` 默认 `127.0.0.1`） | 必填 |
+| `port` | 目标端口，合法范围 `1..=65535` | `514` |
+| `fmt` | 输出格式：`raw` / `json` / `csv` / `show` / `kv` / `proto` / `proto-text` | `raw` |
+| `send_buffer_size` | 发送缓冲区字节数，合法范围 `1..=64MiB`（尽力设置，平台拒绝时告警） | `65536` |
+
+## TCP/TLS sink 连接寿命
+
+`kind = "tcp"` 的文本协议支持 `max_connection_age_secs`：连接存活超过指定秒数后，
+在下一次写入前重建连接（重新读取 `tls.cert` / `tls.key` / `tls.ca`）。TLS sink 未配置时默认
+`86400` 秒，纯文本默认关闭；显式写 `0` 表示关闭。`protocol = "arrow"` 不适用该参数。
+
 ## 禁用 wfusion 元字段输出
 
 规则告警输出会附带 wfusion 管理的元字段，字段名前缀为 `__wfu_`，例如：
@@ -314,6 +346,7 @@ format = "ndjson"
 | `file` | 本地文件 |
 | `tcp` | TCP 流 |
 | `syslog-tcp` / `syslog-udp` | Syslog 协议 |
+| `udp` | 纯 UDP datagram |
 | `kafka` | Kafka topic |
 | `arrow-ipc` | Arrow IPC 流 |
 | `blackhole` | 丢弃（调试用） |

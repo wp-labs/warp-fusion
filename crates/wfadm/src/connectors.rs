@@ -36,6 +36,7 @@ pub fn ensure_factories_registered() {
         registry::register_sink_factory(wp_core_connectors::sinks::file_factory::FileFactory);
         registry::register_sink_factory(wp_core_connectors::sinks::syslog::SyslogFactory);
         registry::register_sink_factory(wp_core_connectors::sinks::tcp::TcpFactory);
+        registry::register_sink_factory(wp_core_connectors::sinks::udp::UdpFactory);
         registry::register_sink_factory(wp_connectors::doris::DorisSinkFactory);
     });
 }
@@ -196,6 +197,36 @@ mod tests {
         assert!(!sinks.is_empty(), "should have registered sink factories");
         let kinds = registry::list_sink_kinds();
         assert!(kinds.iter().any(|k| k == "file"));
+    }
+
+    #[test]
+    fn registered_sinks_include_udp() {
+        ensure_factories_registered();
+        let kinds = registry::list_sink_kinds();
+        assert!(kinds.iter().any(|k| k == "udp"), "missing udp sink kind");
+        let defs = registry::registered_sink_defs();
+        assert!(
+            defs.iter().any(|d| d.id == "udp_sink" && d.kind == "udp"),
+            "udp_sink connector definition should be registered"
+        );
+    }
+
+    #[test]
+    fn generated_templates_include_udp_sink() {
+        ensure_factories_registered();
+        let dir = temp_dir();
+        generate_connector_templates(&dir).expect("generate connectors");
+        let sink_d = dir.join("connectors/sink.d");
+        let has_udp = std::fs::read_dir(&sink_d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| {
+                std::fs::read_to_string(e.path())
+                    .map(|s| s.contains("id = \"udp_sink\""))
+                    .unwrap_or(false)
+            });
+        assert!(has_udp, "generated sink templates should include udp_sink");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

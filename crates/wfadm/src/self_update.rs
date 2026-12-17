@@ -15,6 +15,7 @@ const PRODUCT_NAME: &str = "warp-fusion";
 const DEFAULT_UPDATES_RAW_BASE_URL: &str = "https://raw.githubusercontent.com/wp-labs/warp-fusion";
 const UPDATES_BASE_URL_ENV: &str = "WFUSION_UPDATES_BASE_URL";
 const UPDATES_ROOT_ENV: &str = "WFUSION_UPDATES_ROOT";
+const UPDATES_URL_PREFIX_ENV: &str = "WFUSION_UPDATES_URL_PREFIX";
 const SUITE_BINS: &[&str] = &["wfusion", "wfgen", "wfl", "wfadm"];
 
 #[derive(Subcommand, Debug, Clone)]
@@ -69,6 +70,14 @@ pub struct SelfSourceArgs {
         help = "本地 manifest 根目录覆盖（最终拼成 {channel}/manifest.json）| Local manifest root override (resolved as {channel}/manifest.json)"
     )]
     pub updates_root: Option<PathBuf>,
+
+    /// 可选下载前缀（如 GitHub 加速站） | Optional download URL prefix
+    #[arg(
+        long = "url-prefix",
+        visible_alias = "下载前缀",
+        help = "可选下载前缀（如 GitHub 加速站 https://githubproxy.cc/）：同时作用于 manifest 与制品 URL，并将该前缀主机加入下载域名白名单 | Optional download URL prefix (applied to manifest and artifact URLs; the prefix host is also allow-listed)"
+    )]
+    pub url_prefix: Option<String>,
 
     /// JSON 输出 | JSON output
     #[arg(
@@ -229,12 +238,18 @@ fn to_core_source(source: &SelfSourceArgs) -> SourceConfig {
         .or_else(|| std::env::var(UPDATES_BASE_URL_ENV).ok())
         .unwrap_or_else(|| default_updates_base_url(source.channel));
 
+    let url_prefix = source
+        .url_prefix
+        .clone()
+        .or_else(|| std::env::var(UPDATES_URL_PREFIX_ENV).ok());
+
     SourceConfig {
         channel: to_core_channel(source.channel),
         kind: SourceKind::Manifest {
             updates_base_url,
             updates_root,
         },
+        url_prefix,
     }
 }
 
@@ -366,6 +381,7 @@ mod tests {
             channel,
             updates_base_url: None,
             updates_root: None,
+            url_prefix: None,
             json: false,
         }
     }
@@ -438,6 +454,28 @@ mod tests {
             }
             _ => panic!("expected manifest source"),
         }
+    }
+
+    #[test]
+    fn url_prefix_is_passed_through_and_applied_to_manifest_and_artifact() {
+        let mut args = source(UpdateChannel::Alpha);
+        args.url_prefix = Some("https://githubproxy.cc".to_string());
+
+        let config = to_core_source(&args);
+        assert_eq!(config.url_prefix.as_deref(), Some("https://githubproxy.cc"));
+        assert_eq!(
+            config.apply_url_prefix(
+                "https://raw.githubusercontent.com/wp-labs/warp-fusion/alpha/updates/alpha/manifest.json"
+            ),
+            "https://githubproxy.cc/https://raw.githubusercontent.com/wp-labs/warp-fusion/alpha/updates/alpha/manifest.json"
+        );
+        assert_eq!(
+            config.apply_url_prefix(
+                "https://github.com/wp-labs/warp-fusion/releases/download/v1.0.0/wfusion.tar.gz"
+            ),
+            "https://githubproxy.cc/https://github.com/wp-labs/warp-fusion/releases/download/v1.0.0/wfusion.tar.gz"
+        );
+        assert_eq!(config.prefix_host().as_deref(), Some("githubproxy.cc"));
     }
 
     #[test]

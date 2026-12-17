@@ -174,6 +174,10 @@ format = "ndjson"
 
 > 由 `wp-connectors` 的 kafka 连接器实现（源 + 汇），非占位。
 
+`kafka` 特性默认开启 SSL / SASL：需要在源或汇上连接带认证的集群时，在 `params` 中设置
+`security.protocol`（如 `SASL_SSL`）、`sasl.mechanism`、`sasl.username`、`sasl.password`
+等 rdkafka 参数即可。
+
 ## 多源
 
 ```toml

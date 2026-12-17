@@ -205,10 +205,23 @@ wfadm engine reload \
 ## self-update
 
 ```bash
-wfadm self-update
+wfadm self check                # 检查是否有新版本
+wfadm self update --yes         # 下载并替换 suite 二进制
 ```
 
-从 stable update manifest 下载并替换当前二进制。
+当前顶层命令为 `wfadm self check` / `wfadm self update`，从 manifest 下载并替换
+`wfusion` / `wfgen` / `wfl` / `wfadm` 套件二进制。
+
+常用参数：
+
+| 参数 | 说明 |
+|------|------|
+| `--channel <stable\|beta\|alpha>` | 更新通道，默认 `stable` |
+| `--updates-base-url <URL>` | 覆盖远程 manifest 基础地址（也可用 `WFUSION_UPDATES_BASE_URL`） |
+| `--updates-root <DIR>` | 本地 manifest 根目录覆盖（也可用 `WFUSION_UPDATES_ROOT`） |
+| `--url-prefix <PREFIX>` | 可选下载前缀（如 GitHub 加速站），同时作用于 manifest 与制品 URL，并将前缀主机加入下载域名白名单（也可用 `WFUSION_UPDATES_URL_PREFIX`） |
+| `--json` | 输出 JSON |
+| `--yes` / `--dry-run` / `--force` | `self update` 的确认与演练/强制选项 |
 
 ## 设计约束
 

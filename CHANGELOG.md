@@ -2,6 +2,35 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.24.0-alpha] — 2026-12-17
+
+### 新增
+
+- **内置 UDP sink**：升级 `wp-core-connectors 0.13` 接入 `kind = "udp"`，每条记录发送一个独立
+  UDP datagram，支持 `addr` / `port` / `fmt` / `send_buffer_size`；`wfadm init` 会生成
+  `udp_sink` 连接器模板，运行期可直接引用。
+- **`wfadm self check` / `self update` 支持下载前缀**：新增 `--url-prefix`（或环境变量
+  `WFUSION_UPDATES_URL_PREFIX`），同时作用于 manifest 与制品 URL，并将前缀主机加入下载域名
+  白名单，便于通过 GitHub 加速站下载更新。
+
+### 变更
+
+- **引擎升级 `wp-reactor 2.20.0 → 2.21.0`（发布火车）**，同步以下引擎能力：
+  - 内置 UDP sink 注册与模板支持；
+  - TCP/TLS sink 新增 `max_connection_age_secs` 按连接寿命重建连接（TLS 默认 24 小时），
+    对端断链后自动退避重连并启用 TCP keepalive。
+- **连接器与自更新依赖升级**：`wp-connectors v0.27.0`、`wp-core-connectors 0.13.0`、
+  `wp-self-update 0.5.0`：
+  - Kafka 连接器默认开启 SSL / SASL，支持 `SASL_SSL` 认证；自定义参数值含 `=` 不再被截断，
+    自动建 topic 同样应用认证参数；
+  - VictoriaMetrics 指标样本时间戳参数修复为 `timestamp`，回填/补数时间对齐；
+  - UDP sink 迁入 `wp-core-connectors` 后配置不变（新增 `fmt` / `send_buffer_size`）。
+
+### 维护
+
+- `docker/default_setting/connectors/sink.d/` 补充 `10-udp_sink.toml` 模板；文档补充 UDP sink、
+  TCP/TLS 连接寿命与 Kafka SASL 配置说明。
+
 ## [0.23.0-alpha] — 2026-12-17
 
 ### 新增

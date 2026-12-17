@@ -2,6 +2,34 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.22.0-alpha] — 2026-12-17
+
+### 新增
+
+- **动态阈值支持后台定时刷新**：daemon 模式配置 `[runtime] thresholds_refresh = "30s"` 后，
+  规则外部阈值（Redis 等）修改后会在一个刷新周期内自动生效（含 `hysteresis` 派生恢复线），
+  无需重启 `wfusion`。刷新失败或返回非法值时保留上次有效阈值；`batch` / `replay` 或使用
+  `--threshold-snapshot` 时保持离线确定性，不启动后台刷新；模型热重载后也会增量刷新既有阈值。
+- **`wfadm check` 校验 `[runtime]` 配置**：废弃键 `executor_parallelism` 给出迁移告警，
+  未知键或非法配置直接报错（对 partial-scope 项目同样可用）。
+
+### 变更
+
+- **引擎升级 `wp-reactor 2.18.0 → 2.19.0`（发布火车）**，同步以下引擎能力：
+  - 并行 sink（`parallel` 配置的 TCP / Syslog / Kafka / HTTP 等）为每个消费 worker 建立独立
+    连接并发写出，外部 I/O 不再串行在单个锁后面；文件等串行 sink 行为不变；
+  - 回看窗口历史（`Inner` / `Anti` join 右窗与 `window.has()` 目标窗）在容量驱逐时保留
+    `over` 范围内历史；全局内存压力下强制截断会输出告警与截断指标；
+  - `[runtime] executor_parallelism` 废弃并忽略（配置时告警），统一使用 `rule_shards`；
+    `[runtime]` 未知键在启动/校验阶段明确报错；示例、模板与文档已同步迁移。
+
+### 修复
+
+- **`baseline_dev` 零方差突增不再静默返回 0**：历史基线 σ≈0 时，偏离当前均值会给出非零
+  偏离值，并支持通过 `baseline_history_sigma_floor` 配置分母下界（默认 `1e-9`）。同时支持
+  `baseline_dev(entity, metric, value, event_time)` 显式时间表达式，3 参形态按窗口 schema
+  声明的时间字段做相位折桶。
+
 ## [0.21.0-alpha] — 2026-12-17
 
 ### 新增

@@ -28,7 +28,7 @@ stream_tag = "syslog"
 format = "ndjson"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "${CASE_PATH}/schemas/base/*.wfs"
 rules = "${CASE_PATH}/rules/base/*.wfl"

@@ -97,7 +97,7 @@ framing = "len"
 data_format = "arrow_framed"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "count/schemas/*.wfs"
 rules   = "count/rules/*.wfl"

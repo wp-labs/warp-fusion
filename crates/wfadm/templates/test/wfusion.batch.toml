@@ -16,7 +16,7 @@ stream_tag = "conn_events"
 data_format = "ndjson"
 
 [runtime]
-executor_parallelism = 4
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "models/schemas/*.wfs"
 rules = "models/rules/01-recon/port_scan.wfl"

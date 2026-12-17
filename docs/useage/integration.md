@@ -312,7 +312,7 @@ sinks = "topology/sinks"
 windows = "windows.toml"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "schemas/*.wfs"
 rules = "rules/*.wfl"
@@ -393,7 +393,7 @@ cat data/out_dat/alerts.ndjson                                 # 恰好 1 条
   （[config/window.md](./config/window.md)）；
 - **时间与迟到**：窗口按事件时间推进，配 `watermark` / `allowed_lateness` /
   `late_policy` 决定迟到事件行为；
-- **超时与并行**：`[runtime] rule_exec_timeout` / `executor_parallelism`
+- **超时与并行**：`[runtime] rule_exec_timeout` / `rule_shards`
   （[config/runtime.md](./config/runtime.md)）；
 - **许可**：ELv2 允许企业内部自用与嵌入自有产品（含商业售卖你的产品、客户
   自行部署）；以**托管/SaaS 形态向第三方提供引擎能力**需另行商业授权

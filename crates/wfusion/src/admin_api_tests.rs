@@ -521,7 +521,7 @@ stream_tag = "syslog"
 data_format = "ndjson"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "schemas/*.wfs"
 rules = "{rules_glob}"
@@ -1271,7 +1271,7 @@ stream_tag = "syslog"
 data_format = "ndjson"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "models/schemas/*.wfs"
 rules = "models/rules/v1/*.wfl"
@@ -1308,7 +1308,7 @@ stream_tag = "syslog"
 data_format = "ndjson"
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "models/schemas/*.wfs"
 rules = "models/rules/v1/*.wfl"

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use comfy_table::{Cell as TCell, ContentArrangement, Table, presets::UTF8_FULL};
 use serde::Serialize;
+use wf_config::validate_runtime_table;
 use wf_lang::{lint_wfl, parse_wfl, parse_wfs};
 use wfgen::wfg_parser::parse_wfg;
 
@@ -424,11 +425,12 @@ fn evaluate_target(root: &Path, opts: &CheckOptions, comps: &CheckComponents) ->
 
 // ── component checks ───────────────────────────────────────────────────
 
-/// Structure-only check of `conf/wfusion.toml`: the file must exist and parse
-/// as valid TOML. Semantic/engine-loadability validation (which requires
-/// referenced dirs to exist) is intentionally NOT done here — it lives in the
-/// `conf update` flow (`conf::validate_config_loads`) and the per-component
-/// directory checks. This keeps `check` usable on partial-scope projects.
+/// Check `conf/wfusion.toml`: the file must exist and parse as valid TOML.
+/// `[runtime]` keys are validated against `RuntimeConfig` so typos are caught
+/// and deprecated keys produce warnings; other semantic validation requiring
+/// referenced dirs to exist is intentionally left to `conf update` and the
+/// per-component directory checks. This keeps `check` usable on partial-scope
+/// projects.
 fn check_conf(root: &Path, conf_value: Option<&toml::Value>) -> (Cell, Option<String>) {
     let conf_path = root.join("conf").join("wfusion.toml");
     if !conf_path.exists() {
@@ -438,15 +440,31 @@ fn check_conf(root: &Path, conf_value: Option<&toml::Value>) -> (Cell, Option<St
         .canonicalize()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| conf_path.display().to_string());
-    match conf_value {
-        Some(_) => (
-            Cell::success_with_message("wfusion.toml".to_string()),
-            Some(detail),
-        ),
-        None => (
+    let Some(value) = conf_value else {
+        return (
             Cell::failure("wfusion.toml — invalid TOML".to_string()),
             None,
-        ),
+        );
+    };
+    let warnings = match value.get("runtime") {
+        Some(runtime) => match validate_runtime_table(runtime) {
+            Ok(warnings) => warnings,
+            Err(e) => {
+                return (Cell::failure(format!("wfusion.toml — {e}")), Some(detail));
+            }
+        },
+        None => Vec::new(),
+    };
+    if warnings.is_empty() {
+        (
+            Cell::success_with_message("wfusion.toml".to_string()),
+            Some(detail),
+        )
+    } else {
+        (
+            Cell::success_with_warnings("wfusion.toml".to_string(), warnings),
+            Some(detail),
+        )
     }
 }
 
@@ -1664,6 +1682,120 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let result = check_project(&dir, &default_opts(), &CheckComponents::default());
         assert!(result.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conf_check_warns_on_deprecated_executor_parallelism() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        std::fs::write(
+            dir.join("conf/wfusion.toml"),
+            r#"
+[runtime]
+executor_parallelism = 4
+rule_exec_timeout = "30s"
+schemas = "schemas/*.wfs"
+rules = "rules/*.wfl"
+"#,
+        )
+        .unwrap();
+        let value = read_conf_value(&dir);
+        let (cell, _) = check_conf(&dir, value.as_ref());
+        assert!(cell.ok, "deprecated key must warn, not fail: {cell:?}");
+        assert!(
+            cell.warnings
+                .iter()
+                .any(|w| w.contains("executor_parallelism") && w.contains("rule_shards")),
+            "missing deprecation warning: {cell:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conf_check_rejects_unknown_runtime_key() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        std::fs::write(
+            dir.join("conf/wfusion.toml"),
+            r#"
+[runtime]
+rule_shard = 4
+rule_exec_timeout = "30s"
+schemas = "schemas/*.wfs"
+rules = "rules/*.wfl"
+"#,
+        )
+        .unwrap();
+        let value = read_conf_value(&dir);
+        let (cell, _) = check_conf(&dir, value.as_ref());
+        assert!(!cell.ok, "unknown runtime key must fail: {cell:?}");
+        assert!(
+            cell.msg.as_deref().unwrap_or("").contains("rule_shard"),
+            "error should name the unknown key: {cell:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conf_check_accepts_partial_runtime_without_warning() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        std::fs::write(
+            dir.join("conf/wfusion.toml"),
+            r#"
+[runtime]
+rules = "rules/*.wfl"
+"#,
+        )
+        .unwrap();
+        let value = read_conf_value(&dir);
+        let (cell, _) = check_conf(&dir, value.as_ref());
+        assert!(cell.ok, "partial runtime must pass: {cell:?}");
+        assert!(cell.warnings.is_empty(), "unexpected warnings: {cell:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conf_check_rejects_non_table_runtime() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        std::fs::write(dir.join("conf/wfusion.toml"), "runtime = \"bad\"\n").unwrap();
+        let value = read_conf_value(&dir);
+        let (cell, _) = check_conf(&dir, value.as_ref());
+        assert!(!cell.ok, "non-table runtime must fail: {cell:?}");
+        assert!(
+            cell.msg.as_deref().unwrap_or("").contains("TOML table"),
+            "got: {cell:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn evaluate_target_surfaces_deprecated_runtime_warning() {
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        std::fs::write(
+            dir.join("conf/wfusion.toml"),
+            r#"
+[runtime]
+executor_parallelism = 4
+rule_exec_timeout = "30s"
+schemas = "schemas/*.wfs"
+rules = "rules/*.wfl"
+"#,
+        )
+        .unwrap();
+        let comps = CheckComponents::default().with_only([CheckComponent::Conf]);
+        let row = evaluate_target(&dir, &default_opts(), &comps);
+        assert!(row.conf.ok, "deprecated key should not fail check: {row:?}");
+        assert!(
+            row.conf
+                .warnings
+                .iter()
+                .any(|w| w.contains("executor_parallelism") && w.contains("rule_shards")),
+            "deprecated warning missing from row: {row:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

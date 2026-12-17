@@ -15,7 +15,7 @@ mode = "batch"   # batch（批处理） | daemon（常驻服务）
 
 ```toml
 [runtime]
-executor_parallelism = 2    # 规则执行并行度
+rule_shards = 1             # 规则并行分片数（1 = 不分片）
 rule_exec_timeout = "30s"   # 单条规则最大执行时间
 schemas = "schemas/*.wfs"   # schema 文件 glob
 rules   = "rules/*.wfl"     # 规则文件 glob
@@ -24,7 +24,7 @@ sinks   = "sinks"            # sink 配置目录
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `executor_parallelism` | int | 同一规则最多同时执行的 match 数 |
+| `rule_shards` | int | 单条规则的并行分片数（默认 `1`；别名 `rule_parallelism`；旧 `executor_parallelism` 已废弃，配置时会告警并忽略） |
 | `rule_exec_timeout` | duration | 单条规则最大执行时间，超时返回错误 |
 | `schemas` | glob | `.wfs` 文件匹配模式 |
 | `rules` | glob | `.wfl` 文件匹配模式 |
@@ -49,10 +49,14 @@ rule host_disk_busy {
 - 动态阈值**必须经规则级 `let` 绑定**，阈值位置不支持内联 `external()`（报错会给改法）；
 - 阈值在启动时取一次，**判定热路径不访问外部服务**；取不到值即启动失败；
 - 与 `resolve` 正交：同一条规则可同时用外置触发线（`>= th`）与外置恢复线（`< lo`）；
-- 目前改阈值需重启进程（`thresholds_refresh` 仅告警，定时刷新在下一版）。
+- daemon 模式配置 `thresholds_refresh` 后，后台按周期异步刷新外部阈值，修改后一个周期内
+  生效（含 `hysteresis` 派生恢复线），无需重启进程；刷新失败或返回非法值时保留上次有效值；
+  `batch` / `replay` 或使用 `thresholds_snapshot` 时不启动后台刷新，保证回放可复现。
 
 ```toml
 [runtime]
+# 可选：daemon 后台阈值刷新周期（默认不启动定时刷新）
+thresholds_refresh = "30s"
 # 用固定值回放：{"<service>|<arg>": 数值}；文件缺 key 直接启动失败
 thresholds_snapshot = "run.thresholds.json"
 ```

@@ -150,7 +150,7 @@ data_format = "arrow_framed"
 stream_tag = ""
 
 [runtime]
-executor_parallelism = 2
+rule_shards = 1
 rule_exec_timeout = "30s"
 schemas = "{example}/schemas/*.wfs"
 rules   = "{example}/rules/*.wfl"

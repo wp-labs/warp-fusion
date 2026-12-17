@@ -5607,8 +5607,8 @@ dependencies = [
 
 [[package]]
 name = "wf-cep"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "arrow",
  "chrono",
@@ -5628,12 +5628,13 @@ dependencies = [
 
 [[package]]
 name = "wf-config"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "chrono",
  "glob",
  "jumo-derive",
+ "log",
  "orion-error",
  "orion-sec",
  "serde",
@@ -5657,8 +5658,8 @@ dependencies = [
 
 [[package]]
 name = "wf-data"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "chrono",
  "serde_json",
@@ -5666,8 +5667,8 @@ dependencies = [
 
 [[package]]
 name = "wf-engine"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "arrow",
  "async-trait",
@@ -5701,8 +5702,8 @@ dependencies = [
 
 [[package]]
 name = "wf-lang"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "jumo-derive",
  "orion-error",
@@ -5727,8 +5728,8 @@ dependencies = [
 
 [[package]]
 name = "wf-runtime"
-version = "2.18.0"
-source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.18.0#464e8ef30a0ab7036c0fcbbe14b208cda7d8968e"
+version = "2.19.0"
+source = "git+https://github.com/wp-labs/wp-reactor.git?tag=v2.19.0#51c4647c72a6cbfa52851775a60aa681e5b40ecd"
 dependencies = [
  "arrow",
  "async-broadcast",
@@ -5767,7 +5768,7 @@ dependencies = [
 
 [[package]]
 name = "wfadm"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "clap",
  "comfy-table",
@@ -5790,7 +5791,7 @@ dependencies = [
 
 [[package]]
 name = "wfgen"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arrow",
  "chrono",
@@ -5820,7 +5821,7 @@ dependencies = [
 
 [[package]]
 name = "wfl"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "clap",
@@ -5839,7 +5840,7 @@ dependencies = [
 
 [[package]]
 name = "wfusion"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "clap",

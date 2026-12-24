@@ -2,6 +2,28 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.25.0-alpha] — 2026-12-21
+
+### 变更
+
+- **引擎升级 `wp-reactor 2.21.0 → 2.23.0`（发布火车）**，同步以下引擎能力：
+  - **自监控改为标准样本格式**：monitor 输出统一为 `__name__` / `values` / `ts` /
+    `instance`；指标名为 `wf_{stage}_{name}`，同一批次共用 Unix 毫秒 `ts`，`instance`
+    为本进程 PID；`label` 按阶段映射为 `rule_name` / `window_name` / `source_name` /
+    `result`。采集或诊断脚本若解析旧 `stage` / `name` / `value` / `time` 字段，需要同步调整。
+  - 新增缺失时间列与驱逐原因指标：`window.missing_time_total`、
+    `evictor.ingest_fallback_evicted_total`、`evictor.stateless_reclaimed_total`；
+    `evictor.time_evicted_total` 现仅统计事件时间过期批次。
+- **`wfl limits-est` 适配标准样本格式**：读取新版 `metrics.ndjson` 的 `__name__` /
+  `values` / `rule_name` 字段，同时继续兼容旧版 `stage` / `name` / `label` / `value` 记录。
+
+### 修复
+
+- **缺失时间列 / 无状态 `over = 0` 消费窗口不再长期顶满内存并刷屏驱逐告警**：同步引擎
+  2.22.0 修复——声明了 `time` 列但入窗批次无有效时间戳时，未 pin 且已 ack 的批次超过
+  `over` 后按摄入时间兜底回收；`over = 0` 且存在消费者、无 lookback / D4 pin 的窗口
+  按 `acked_floor` 静默回收已消费批次。
+
 ## [0.24.2-alpha] — 2026-12-18
 
 ### 修复

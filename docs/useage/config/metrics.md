@@ -31,20 +31,20 @@ name = "monitor_out"
 file = "metrics.ndjson"
 ```
 
-指标以 NDJSON 格式输出，每条为一行 JSON：`value` 一律为字符串（直方图分位为 `{:.6}` 浮点串）；不带 `label` 字段的是**全局指标**；`time` 为输出时的墙钟时间（RFC3339，UTC，恒为最后一个字段）：
+指标以 NDJSON 格式输出，每条为一行标准样本 JSON：`__name__` 为 `wf_{stage}_{name}`；`values` 为数值（整数或浮点）；同一批次共用 Unix 毫秒 `ts`；`instance` 为本进程 PID。有目标维度的指标按阶段映射标签字段：`rule` / `alert` → `rule_name`，`window` → `window_name`，`receiver` → `source_name`，`threshold` → `result`；不带上述标签字段的是**全局指标**：
 
 ```json
-{"stage":"rule","name":"events_total","label":"nginx_5xx_surge","value":"24000","time":"2026-10-12T00:00:01.234567+00:00"}
-{"stage":"window","name":"memory_bytes","label":"nginx_access","value":"1048576","time":"2026-10-12T00:00:01.234567+00:00"}
-{"stage":"rule","name":"flush_seconds_p99","label":"nginx_ip_stats","value":"0.512000","time":"2026-10-12T00:00:01.234567+00:00"}
-{"stage":"receiver","name":"decode_seconds_p50","value":"0.004000","time":"2026-10-12T00:00:01.234567+00:00"}
+{"__name__":"wf_rule_events_total","values":24000,"ts":1760000001234,"instance":"12345","rule_name":"nginx_5xx_surge"}
+{"__name__":"wf_window_memory_bytes","values":1048576,"ts":1760000001234,"instance":"12345","window_name":"nginx_access"}
+{"__name__":"wf_rule_flush_seconds_p99","values":0.512,"ts":1760000001234,"instance":"12345","rule_name":"nginx_ip_stats"}
+{"__name__":"wf_receiver_decode_seconds_p50","values":0.004,"ts":1760000001234,"instance":"12345"}
 ```
 
 ## 指标筛选 (`[metrics.monitor]`)
 
 默认每个采集周期会把**全部**指标发往 monitor sink。高频部署下同秒可能产生数千行（例如按规则
 展开的 `flush_seconds_p50/p99`），落盘/传输开销可观。`[metrics.monitor]` 允许按记录的
-`stage` / `name` / `target`（即 `label`）筛选哪些指标发往 monitor sink：
+`stage` / `name` / `target`（输出记录里按阶段映射为 `rule_name` / `window_name` / `source_name` / `result`）筛选哪些指标发往 monitor sink：
 
 ```toml
 [metrics]
@@ -100,7 +100,7 @@ name = "decode_seconds_*"     # 省略 target → 只匹配全局（无 label）
 
 ## 指标目录（`stage` × `name`）
 
-写 `[metrics.monitor]` 的 `stage` / `name` 时按此对照。`label` 即记录里被 `target` 匹配的字段；`—` 表示该指标无 `label`（全局记录，仅被「省略 `target`」或 `target="*"` 命中）：
+写 `[metrics.monitor]` 的 `stage` / `name` 时按此对照（输出记录的名称为 `wf_{stage}_{name}`）；`label` 即记录里被 `target` 匹配的维度，输出时映射为 `rule_name` / `window_name` / `source_name` / `result`；`—` 表示该指标无目标维度（全局记录，仅被「省略 `target`」或 `target="*"` 命中）：
 
 | `stage` | `name` | `label` | 说明 |
 |---------|--------|---------|------|
@@ -111,7 +111,7 @@ name = "decode_seconds_*"     # 省略 target → 只匹配全局（无 label）
 | `receiver` | `decode_seconds_p50` · `decode_seconds_p99` | — | 解码耗时 |
 | `router` | `route_calls_total` · `delivered_total` · `dropped_late_total` · `skipped_non_local_total` | — | 路由调用 / 投递 / 迟到丢弃 / 非本地下发 |
 | `router` | `route_errors_total` | 源 | 路由错误 |
-| `evictor` | `sweeps_total` · `time_evicted_total` · `memory_evicted_total` | — | 驱逐扫描 / 时间驱逐 / 内存驱逐 |
+| `evictor` | `sweeps_total` · `time_evicted_total` · `ingest_fallback_evicted_total` · `stateless_reclaimed_total` · `memory_evicted_total` | — | 驱逐扫描 / 事件时间驱逐 / 摄入时间兜底驱逐 / `over=0` 已消费回收 / 内存驱逐 |
 | `rule` | `events_total` · `matches_total` · `instances` · `stats_over_limit_total` | 规则 | 事件数 / 命中数 / 实例数 / 状态超限拒收 |
 | `rule` | `memory_bytes` | 规则 | 规则实例估算内存 |
 | `rule` | `cursor_gap_total` | 规则 + 窗口（无 `label`） | 消费滞后（字段 `rule`/`window`） |
@@ -121,7 +121,7 @@ name = "decode_seconds_*"     # 省略 target → 只匹配全局（无 label）
 | `alert` | `dispatch_total` · `channel_depth` · `channel_full_total` · `channel_send_failed_total` · `sink_dispatch_failed_total` · `append_failed_total` · `no_sink_records_total` · `drain_dropped_records_total` · `escalate_failed_total` · `append_nanos` | — | 告警输出链计数 |
 | `alert` | `dispatch_seconds_p50` · `dispatch_seconds_p99` | — | 告警派发耗时 |
 | `window` | `memory_bytes` · `allocated_bytes` · `window_capacity_bytes` | 窗口 | 内容 / 分配 / 容量字节 |
-| `window` | `rows` · `batches` · `acked_lag` · `append_total` · `evict_total` · `late_total` | 窗口 | 行 / 批 / 未消费滞后 / 入窗 / 驱逐 / 迟到 |
+| `window` | `rows` · `batches` · `acked_lag` · `append_total` · `evict_total` · `missing_time_total` · `late_total` | 窗口 | 行 / 批 / 未消费滞后 / 入窗 / 驱逐 / 缺失时间列 / 迟到 |
 | `window` | `fanout_queued_batches` · `fanout_capacity_batches` · `mailbox_inflight_bytes` · `mailbox_budget_bytes` | 窗口 | 输出链 / mailbox 在途量 |
 | `event` | `e2e_latency_seconds_p50` · `e2e_latency_seconds_p99` | — | 端到端延迟 |
 | `alloc` | `current_rss_bytes` · `peak_rss_bytes` · `current_commit_bytes` · `peak_commit_bytes` · `page_faults_total` | — | 进程内存分账（装入 provider 时才有） |

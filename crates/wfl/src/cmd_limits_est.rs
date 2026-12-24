@@ -52,6 +52,47 @@ const STATS_NOTE: &str = "全部规则属 stats 族（metrics 含 stats_over_lim
     rule.memory_bytes / instances 不覆盖该执行器（恒 0）——本指令只校准 match/CEP 规则；\
     stats 族规则容量看 stats_over_limit_total 拒收计数与全局内存预算（memory-limits.md §3 边界）";
 
+/// 从一条 metrics 记录解析 `(stage, name)`。
+///
+/// 兼容两种输出格式：
+/// - `wp-reactor >= 2.23.0` 的标准样本：`__name__ = "wf_{stage}_{name}"`；
+/// - 旧版扁平记录：`stage` + `name` 两个字段。
+fn record_metric_identity(v: &serde_json::Value) -> Option<(&str, &str)> {
+    if let Some(full) = v.get("__name__").and_then(|x| x.as_str()) {
+        let rest = full.strip_prefix("wf_")?;
+        let (stage, name) = rest.split_once('_')?;
+        return Some((stage, name));
+    }
+    let stage = v.get("stage").and_then(|x| x.as_str())?;
+    let name = v.get("name").and_then(|x| x.as_str())?;
+    Some((stage, name))
+}
+
+/// 解析记录的目标标签：新版按 stage 映射为 `rule_name` / `window_name` /
+/// `source_name` / `result`，旧版为 `label`。
+fn record_label(v: &serde_json::Value) -> Option<&str> {
+    for key in ["rule_name", "window_name", "source_name", "result", "label"] {
+        if let Some(label) = v.get(key).and_then(|x| x.as_str())
+            && !label.is_empty()
+        {
+            return Some(label);
+        }
+    }
+    None
+}
+
+/// 解析指标数值：新版字段为 `values`（数字，可能是整数或浮点），旧版为
+/// `value`（字符串形态，也兼容纯数字）。
+fn record_u64(v: &serde_json::Value) -> u64 {
+    let raw = v.get("values").or_else(|| v.get("value"));
+    raw.and_then(|x| {
+        x.as_u64()
+            .or_else(|| x.as_str().and_then(|s| s.parse().ok()))
+            .or_else(|| x.as_f64().map(|f| f as u64))
+    })
+    .unwrap_or(0)
+}
+
 /// 从 metrics.ndjson 收集有 `stats_over_limit_total` 采样的规则（stats 执行器标记）。
 ///
 /// stats 族规则（如 nexmark q15–q18/q22 形态）走自己 guard/计数，`rule.memory_bytes` /
@@ -62,13 +103,10 @@ fn collect_stats_labels(lines: &str) -> HashSet<String> {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
         };
-        if v.get("stage").and_then(|x| x.as_str()) != Some("rule") {
+        if record_metric_identity(&v) != Some(("rule", "stats_over_limit_total")) {
             continue;
         }
-        if v.get("name").and_then(|x| x.as_str()) != Some("stats_over_limit_total") {
-            continue;
-        }
-        if let Some(lb) = v.get("label").and_then(|x| x.as_str()) {
+        if let Some(lb) = record_label(&v) {
             out.insert(lb.to_string());
         }
     }
@@ -90,27 +128,16 @@ fn peak_per_rule(lines: &str) -> Vec<(String, u64, u64)> {
             Ok(v) => v,
             Err(_) => continue,
         };
-        if v.get("stage").and_then(|x| x.as_str()) != Some("rule") {
-            continue;
-        }
-        let Some(name) = v.get("name").and_then(|x| x.as_str()) else {
+        let Some((stage, name)) = record_metric_identity(&v) else {
             continue;
         };
-        if name != "instances" && name != "memory_bytes" {
+        if stage != "rule" || (name != "instances" && name != "memory_bytes") {
             continue;
         }
-        let Some(label) = v.get("label").and_then(|x| x.as_str()) else {
+        let Some(label) = record_label(&v) else {
             continue;
         };
-        // metrics 行 value 是字符串形态（`"value":"2841"`）；也兼容纯数字。
-        let val: u64 = v
-            .get("value")
-            .and_then(|x| {
-                x.as_str()
-                    .and_then(|s| s.parse().ok())
-                    .or_else(|| x.as_u64())
-            })
-            .unwrap_or(0);
+        let val = record_u64(&v);
         if !order.iter().any(|r| r == label) {
             order.push(label.to_string());
         }
@@ -418,6 +445,38 @@ mod tests {
         let stats = rows.iter().find(|(r, _, _)| r == "r_stats").unwrap();
         assert_eq!(stats.1, 88);
         assert_eq!(stats.2, 0);
+    }
+
+    #[test]
+    fn standard_sample_format_is_parsed_like_legacy_records() {
+        // wp-reactor >= 2.23.0 的 monitor 标准样本：__name__ / values / rule_name。
+        let txt = concat!(
+            r#"{"__name__":"wf_rule_instances","values":10,"ts":1760000000000,"instance":"1","rule_name":"r_heavy"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_memory_bytes","values":1000,"ts":1760000000000,"instance":"1","rule_name":"r_heavy"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_instances","values":2841,"ts":1760000001000,"instance":"1","rule_name":"r_heavy"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_memory_bytes","values":9500000,"ts":1760000001000,"instance":"1","rule_name":"r_heavy"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_instances","values":88,"ts":1760000001000,"instance":"1","rule_name":"r_stats"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_memory_bytes","values":0,"ts":1760000001000,"instance":"1","rule_name":"r_stats"}"#,
+            "\n",
+            r#"{"__name__":"wf_rule_stats_over_limit_total","values":3,"ts":1760000001000,"instance":"1","rule_name":"r_stats"}"#,
+            "\n",
+            r#"{"__name__":"wf_window_rows","values":99,"ts":1760000001000,"instance":"1","window_name":"w1"}"#,
+            "\n",
+        );
+        let rows = peak_per_rule(txt);
+        assert_eq!(rows.len(), 2);
+        let heavy = rows.iter().find(|(r, _, _)| r == "r_heavy").unwrap();
+        assert_eq!(heavy.1, 2841);
+        assert_eq!(heavy.2, 9_500_000);
+        let stats = rows.iter().find(|(r, _, _)| r == "r_stats").unwrap();
+        assert_eq!(stats.1, 88);
+        assert_eq!(stats.2, 0);
+        assert!(collect_stats_labels(txt).contains("r_stats"));
     }
 
     #[test]

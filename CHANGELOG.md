@@ -2,6 +2,23 @@
 
 本文件记录 `wfusion` / `wfl` / `wfgen` / `wfadm` 面向使用者的变更。内部实现细节、依赖版本对齐和测试计数不在此展开。
 
+## [0.25.1-alpha] — 2026-12-24
+
+### 变更
+
+- **升级连接器 `wp-connectors v0.27.0 → v0.28.0`**：VictoriaMetrics sink 改为单记录
+  单样本通用导出，直接消费 `wp-reactor 2.23.0` 的 `__name__` / `values` 标准指标样本；
+  指标类型与 HELP 通过可选 `[[metrics]]` 声明，条件筛选 / 改名 / 样本拆分上移到上游 OML。
+  历史 `insert_url` / `flush_interval_secs` 自动兼容映射为 `endpoint` + `api_path` /
+  `flush_secs`；配置错误改为告警并禁用该 sink，不再阻塞进程启动。
+
+### 破坏性
+
+- VictoriaMetrics sink 移除旧按 `stage` 硬编码的 WParse/WFusion 分发，以及 `mapping` /
+  `match_fields` / `match_name` / `output_name` / `label_aliases` / `time_format` /
+  `time_zone` / `time_unit` / `compat` 等参数；`time_field` 只接受非零 Unix 毫秒整数。
+  使用这些参数的现有配置需要按 `wp-connectors v0.28.0` 的新通用指标格式迁移。
+
 ## [0.25.0-alpha] — 2026-12-21
 
 ### 变更
